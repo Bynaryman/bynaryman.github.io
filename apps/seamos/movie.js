@@ -1,3 +1,5 @@
+import { appearanceBetween, readAppearance } from "./scene-state.js";
+import { sunDirection } from "./bryce.js";
 import { curveProgress, validCurve, speedCurveEditor } from "./speed-curve.js";
 import { movieSize } from "./export-frame.js";
 import { traceMovieFrame } from "./image-export.js";
@@ -28,7 +30,7 @@ function orbitOf(key) {
     radius = offset.length();
   return { radius, yaw: Math.atan2(offset.x, offset.z), polar: Math.acos(Math.max(-1, Math.min(1, offset.y / radius))) };
 }
-export function cameraBetween(start, end, t) {
+export function cameraBetween(start, end, t, seconds = 0) {
   const a = orbitOf(start),
     b = orbitOf(end),
     f = curveProgress(t, start.curve);
@@ -40,6 +42,7 @@ export function cameraBetween(start, end, t) {
   const position = new Vector3().setFromSphericalCoords(radius, polar, yaw).add(target);
   const view = { position: position.toArray(), target: target.toArray(), fov: start.fov + (end.fov - start.fov) * f };
   if (start.spacing !== undefined && end.spacing !== undefined) view.spacing = start.spacing + (end.spacing - start.spacing) * f;
+  if (start.scene && end.scene) view.scene = appearanceBetween(start.scene, end.scene, f, seconds);
   return view;
 }
 function applyKey(vp, key) {
@@ -50,21 +53,22 @@ function applyKey(vp, key) {
   vp.camera.updateProjectionMatrix();
   vp.camera.lookAt(vp.controls.target);
 }
-export function cameraAt(keys, t) {
+export function cameraAt(keys, t, duration = 0) {
   const at = Math.max(0, Math.min(1, t)) * (keys.length - 1);
   const i = Math.min(Math.floor(at), keys.length - 2);
-  return cameraBetween(keys[i], keys[i + 1], at - i);
+  return cameraBetween(keys[i], keys[i + 1], at - i, duration / (keys.length - 1));
 }
-export function readShot(value = {}, sceneSpacing) {
+export function readShot(value = {}, sceneSpacing, appearance) {
   const effects = Array.isArray(value?.effects)
     ? ids.filter((id) => value.effects.includes(id))
     : [ids.includes(value?.preset) ? value.preset : "orbit"];
   const keys = (Array.isArray(value?.keys) ? value.keys : [value?.start, value?.end])
     .filter(validKey)
-    .map(({ position, target, fov, spacing, curve }) => {
+    .map(({ position, target, fov, spacing, scene, curve }) => {
       const key = { position, target, fov };
       const savedSpacing = Number.isFinite(spacing) && spacing >= 0 && spacing <= 100 ? spacing : sceneSpacing;
       if (savedSpacing !== undefined) key.spacing = savedSpacing;
+      if (appearance) key.scene = readAppearance(scene, appearance);
       if (validCurve(curve)) key.curve = [...curve];
       return key;
     });
@@ -153,16 +157,21 @@ function previewTimeline(duration, fps, draw, signal) {
   });
 }
 
-export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall }) {
+export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppearance, applyAppearance, showAppearance }) {
   const dialog = $("movie-dialog"),
     options = $("movie-options"),
     canvas = $("movie-frame"),
     list = $("key-list");
   let keys = [],
     job,
+    playback,
     exporting = false,
-    rendererChoice = null;
+    rendererChoice = null,
+    automaticTurntable = true;
 
+  function captureFrame() {
+    return { ...captureKey(vp), scene: captureAppearance() };
+  }
   function segmentIndex() {
     return Math.min(list.selectedIndex, keys.length - 2);
   }
@@ -184,7 +193,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
     };
   }
   function sync() {
-    $("shot-sea").disabled = vp.environment !== "ocean";
+    $("shot-sea").disabled = vp.environment !== "ocean" && !($("shot-keys").checked && keys.some((key) => key.scene?.preset === "bryce"));
     const useKeys = $("shot-keys").checked,
       selected = list.selectedIndex;
     $("key-controls").hidden = !useKeys;
@@ -210,14 +219,26 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
     list.replaceChildren(
       ...keys.map(
         (key, i) =>
-          new Option("View " + (i + 1) + " · " + ((i * duration) / Math.max(1, keys.length - 1)).toFixed(1) + " s · " + key.spacing + "% spacing", i)
+          new Option(
+            "Key " +
+              (i + 1) +
+              " · " +
+              ((i * duration) / Math.max(1, keys.length - 1)).toFixed(1) +
+              " s · " +
+              key.scene.preset +
+              " · " +
+              key.spacing +
+              "% spacing",
+            i
+          )
       )
     );
     list.selectedIndex = selected;
     sync();
   }
-  function restore(value) {
-    const s = readShot(value, vp.spacing);
+  function restore(value, appearance = captureAppearance()) {
+    automaticTurntable = !value;
+    const s = readShot(value, vp.spacing, appearance);
     for (const id of ids) $("shot-" + id).checked = s.effects.includes(id);
     keys = s.keys;
     $("shot-duration").value = s.duration;
@@ -237,6 +258,10 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
   }
   function stop() {
     job?.abort();
+    return playback;
+  }
+  function start(record) {
+    if (!job) playback = play(record);
   }
   async function play(record) {
     if (job || !vp.layers.length) return;
@@ -244,13 +269,14 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
       trace = record && $("movie-renderer").value === "trace";
     if (!trace && !vp.renderer) return;
     const effects = new Set(shot.effects);
-    if (vp.environment !== "ocean") effects.delete("sea");
+    if ($("shot-sea").disabled) effects.delete("sea");
     if (effects.has("keys") && keys.length < 2) return;
     const control = new AbortController(),
       signal = control.signal;
     job = control;
     exporting = record;
-    const initial = captureKey(vp),
+    const keyed = effects.has("keys");
+    const initial = captureFrame(),
       cut = { ...vp.cut },
       light = vp.keyLight.position.clone(),
       skyAngle = vp.world.environmentRotation.y;
@@ -258,7 +284,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
       r = vp.renderer,
       ratio = r?.getPixelRatio(),
       aspect = vp.camera.aspect;
-    let worker, encoder, blob;
+    let worker, encoder, blob, sentColors, sentSky;
     try {
       vp.movieActive = true;
       cancelAnimationFrame(vp.frame);
@@ -279,19 +305,25 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
         vp.setCut({ ...cut, enabled: true, position: 20 });
         if (!effects.has("keys")) vp.setView("cut");
       }
-      const base = captureKey(vp),
-        sliceStart = vp.cut.position,
-        sliceEnd = sliceStart > 75 ? 20 : 80,
-        origin = vp.section?.cutAt;
-      const traceLight = vp.environment === "ocean" ? light.clone().normalize() : new Vector3(-0.45, 0.83, 0.34);
-      // Absolute poses allow orbit, camera keys and slice tracking to compose
-      // without camera drift when the preview skips an animation frame.
-      function pose(t, loop = t) {
-        applyKey(vp, effects.has("keys") ? cameraAt(shot.keys, t) : base);
+      const base = captureKey(vp);
+      const firstCut = keyed ? shot.keys[0].scene.cut : cut;
+      const sliceStart = firstCut.enabled ? firstCut.position : 20;
+      const authoredSlice = keyed && shot.keys.some((k) => k.scene.cut.enabled && k.scene.cut.position !== firstCut.position);
+      let phaseAtFrame = phase;
+      function pose(t, loop, seconds) {
+        const key = keyed ? cameraAt(shot.keys, t, shot.duration) : base;
+        let frameCut = key.scene?.cut ?? cut;
         if (effects.has("slice")) {
-          vp.setCut({ ...vp.cut, position: sliceStart + (sliceEnd - sliceStart) * t * t * (3 - 2 * t) });
-          const axis = vp.section.axis,
-            delta = vp.section.cutAt - origin;
+          const position = authoredSlice ? frameCut.position : sliceStart + ((sliceStart > 75 ? 20 : 80) - sliceStart) * t * t * (3 - 2 * t);
+          frameCut = { ...frameCut, enabled: true, position };
+        }
+        if (key.scene) applyAppearance({ ...key.scene, cut: frameCut });
+        else if (effects.has("slice")) vp.setCut(frameCut);
+        applyKey(vp, key);
+        phaseAtFrame = key.scene?.scan.phase ?? scanPhase(phase, vp.scan.enabled ? vp.scan.speed : 0, seconds * 1000);
+        if (effects.has("slice")) {
+          const axis = vp.section.axis;
+          const delta = ((frameCut.position - sliceStart) / 100) * vp.footprint[axis === 0 ? 0 : 1];
           vp.controls.target.setComponent(axis, vp.controls.target.getComponent(axis) + delta);
           vp.camera.position.setComponent(axis, vp.camera.position.getComponent(axis) + delta);
         }
@@ -302,12 +334,15 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
             .add(vp.controls.target);
         vp.camera.lookAt(vp.controls.target);
         vp.camera.updateMatrixWorld();
-        const skyTurn = effects.has("sun") ? loop : 0,
-          waveTime = effects.has("sea") ? turn * loop : 0;
-        if (effects.has("sun")) {
-          vp.keyLight.position.copy(light).applyAxisAngle(up, turn * loop);
-          vp.world.environmentRotation.y = skyAngle + turn * loop;
-        }
+        const ocean = vp.environment === "ocean";
+        const sweep = effects.has("sun") ? loop : 0;
+        const skyTurn = sweep - (ocean ? vp.sky.turn : 0);
+        const waveTime = ocean && effects.has("sea") ? turn * loop : 0;
+        const traceLight = ocean ? new Vector3(...sunDirection(vp.sky)) : new Vector3(-0.45, 0.83, 0.34);
+        if (ocean) vp.keyLight.position.copy(traceLight).multiplyScalar(18);
+        else vp.keyLight.position.set(-5, 9, -4);
+        vp.keyLight.position.applyAxisAngle(up, turn * sweep);
+        vp.world.environmentRotation.y = turn * skyTurn;
         if (vp.ocean) {
           vp.ocean.uniforms.skyTurn.value = skyTurn;
           vp.ocean.uniforms.waveTime.value = waveTime;
@@ -317,14 +352,13 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
           waveTime,
           motionSunDirection: traceLight
             .clone()
-            .applyAxisAngle(up, turn * skyTurn)
+            .applyAxisAngle(up, turn * sweep)
             .toArray(),
           denoise: shot.denoise,
         };
       }
-      const framePhase = (seconds) => scanPhase(phase, vp.scan.enabled ? vp.scan.speed : 0, seconds * 1000);
-      function preview(seconds) {
-        vp.drawPreview(framePhase(seconds), vp.camera);
+      function preview() {
+        vp.drawPreview(phaseAtFrame, vp.camera);
         ctx.drawImage(vp.canvas, 0, 0, w, h);
       }
       if (record) {
@@ -332,28 +366,36 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
         signal.throwIfAborted();
         if (trace) {
           worker = vp.geometryWorker();
-          if (vp.environment === "ocean") vp.sendSky(worker);
+          sentColors = vp.vertexColors;
         }
         const count = shot.duration * shot.fps;
         for (let i = 0; i < count; i++) {
           signal.throwIfAborted();
-          const motion = pose(i / (count - 1), i / count);
+          const motion = pose(i / (count - 1), i / count, i / shot.fps);
           const label = (trace ? "Ray tracing" : "Rendering") + " frame " + (i + 1) + " / " + count;
           $("movie-status").textContent = label;
-          if (trace)
+          if (trace) {
+            if (vp.environment === "ocean" && sentSky !== vp.skyPixels) {
+              vp.sendSky(worker);
+              sentSky = vp.skyPixels;
+            }
+            if (sentColors !== vp.vertexColors) {
+              sentColors = vp.vertexColors;
+              worker.postMessage({ type: "colors", colors: sentColors });
+            }
             await traceMovieFrame(
               vp,
               worker,
               ctx,
               shot.samples,
-              framePhase(i / shot.fps),
+              phaseAtFrame,
               signal,
               (pct) => {
                 $("movie-status").textContent = label + " · " + pct + "%";
               },
               motion
             );
-          else preview(i / shot.fps);
+          } else preview();
           signal.throwIfAborted();
           await encoder.add(i);
           // Yield to input and show progress even with a synchronous encoder.
@@ -368,8 +410,8 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
           shot.duration,
           shot.fps,
           (i, count) => {
-            pose(i / (count - 1), i / count);
-            preview(i / shot.fps);
+            pose(i / (count - 1), i / count, i / shot.fps);
+            preview();
           },
           signal
         );
@@ -382,11 +424,12 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
       try {
         await encoder?.close();
       } finally {
-        if (effects.has("slice")) vp.setCut(cut);
+        if (keyed) applyAppearance(initial.scene);
+        else if (effects.has("slice")) vp.setCut(cut);
         vp.keyLight.position.copy(light);
         vp.world.environmentRotation.y = skyAngle;
         if (vp.ocean) {
-          vp.ocean.uniforms.skyTurn.value = 0;
+          vp.ocean.uniforms.skyTurn.value = vp.environment === "ocean" ? -vp.sky.turn : 0;
           vp.ocean.uniforms.waveTime.value = 0;
         }
         vp.camera.aspect = aspect;
@@ -394,6 +437,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
         vp.controls.update();
         if (!trace) r.setDrawingBufferSize(vp.viewportWidth, vp.viewportHeight, ratio);
         vp.movieActive = false;
+        if (keyed) vp.setScan(vp.scan, initial.scene.scan.phase);
         vp.resize();
         vp.camera.updateMatrixWorld();
         vp.drawPreview();
@@ -414,24 +458,33 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
     }
   }
   for (const id of ids) $("shot-" + id).onchange = sync;
+  $("shot-orbit").onchange = () => {
+    automaticTurntable = false;
+    sync();
+  };
+  $("shot-keys").onchange = () => {
+    if (automaticTurntable) $("shot-orbit").checked = !$("shot-keys").checked;
+    sync();
+  };
   $("shot-duration").oninput = () => showKeys(list.selectedIndex);
   list.onchange = () => {
     const key = keys[list.selectedIndex];
     if (key) {
+      applyAppearance(key.scene);
       applyKey(vp, key);
-      onRecall();
+      showAppearance(key.scene);
       vp.controls.update();
       vp.update();
     }
     sync();
   };
   $("key-add").onclick = () => {
-    keys.push(captureKey(vp));
+    keys.push(captureFrame());
     showKeys(keys.length - 1);
   };
   $("key-update").onclick = () => {
     if (list.selectedIndex < 0) return;
-    Object.assign(keys[list.selectedIndex], captureKey(vp));
+    Object.assign(keys[list.selectedIndex], captureFrame());
     showKeys(list.selectedIndex);
   };
   $("key-remove").onclick = () => {
@@ -448,7 +501,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
   }
   $("key-earlier").onclick = () => move(-1);
   $("key-later").onclick = () => move(1);
-  $("play-shot").onclick = () => play(false);
+  $("play-shot").onclick = () => start(false);
   $("record-shot").onclick = () => {
     $("movie-renderer").options[0].disabled = !vp.renderer;
     $("movie-renderer").value = !vp.renderer ? "trace" : rendererChoice ?? (vp.trace ? "trace" : "preview");
@@ -465,7 +518,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall })
   $("movie-export-form").onsubmit = (e) => {
     e.preventDefault();
     options.close();
-    play(true);
+    start(true);
   };
   $("stop-movie").onclick = stop;
   dialog.oncancel = (e) => {

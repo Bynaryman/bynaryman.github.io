@@ -452,3 +452,73 @@ test("Bryce wave phase and panorama rotation animate the CPU ray scene and loop 
   assert.deepEqual(sampleSky(sky, d, 1), sampleSky(sky, d));
   assert.notDeepEqual(sampleSky(sky, d, 0.25), sampleSky(sky, d));
 });
+
+test("scene keys share complete visual states and sample continuous and stepped properties in either direction", async () => {
+  const { defaultFinish, defaultScan } = await import("../apps/seamos/surface-effects.js");
+  const { defaultCut } = await import("../apps/seamos/cutaway.js");
+  const { defaultWater } = await import("../apps/seamos/bryce.js");
+  const { readShot, cameraAt } = await import("../apps/seamos/movie.js");
+  const layout = {
+    preset: "chrome",
+    custom: false,
+    view: "front",
+    exposure: 0.5,
+    effect: "off",
+    grid: true,
+    layers: [
+      ["1/0", true, "metal", "#000000", 0.2, 0.8, 1.4],
+      ["2/0", true, "glass", "#224466", 0.2, 0, 1.4],
+    ],
+    selected: "1/0",
+    peeled: [],
+    peReveal: [],
+    colorMode: "layer",
+    palette: { logic: null, hierarchy: null, pe: null },
+    cut: defaultCut,
+    finish: defaultFinish,
+    scan: { ...defaultScan, phase: 0, speed: 0 },
+    sky: ["Sunset", 0.9],
+    water: defaultWater,
+  };
+  const camera = { target: [0, 0, 0], position: [0, 1, 4], fov: 30 };
+  const scene = {
+    ...layout,
+    preset: "bryce",
+    exposure: 1.5,
+    effect: "ink",
+    grid: false,
+    layers: [
+      ["2/0", false, "glass", "#224466", 0.2, 0, 1.4],
+      ["1/0", true, "matte", "#ffffff", 0.8, 0.2, 2],
+    ],
+    peeled: ["2/0"],
+    cut: { ...layout.cut, enabled: true, position: 80 },
+    scan: { ...layout.scan, phase: 0.98 },
+    sky: ["Daybreak", 0.1],
+  };
+  const shot = readShot(
+    {
+      keys: [
+        { ...camera, curve: [0, 0, 1, 1] },
+        { ...camera, scene },
+      ],
+    },
+    42,
+    layout
+  );
+  const [a, b] = shot.keys;
+  assert.deepEqual(a.scene, layout);
+  assert.deepEqual(readShot(JSON.parse(JSON.stringify(shot)), 42, layout), shot);
+  assert.deepEqual(cameraAt(shot.keys, 1).scene, b.scene);
+  const mid = cameraAt(shot.keys, 0.5).scene;
+  assert.equal(mid.exposure, 1);
+  assert.deepEqual(mid.layers[0], ["1/0", true, "metal", "#808080", 0.5, 0.5, 1.7]);
+  assert.equal(mid.layers[1][1], true);
+  assert.equal(mid.grid, true);
+  assert.equal(mid.cut.enabled, false);
+  assert.equal(mid.cut.position, 65);
+  assert.equal(mid.scan.phase, 0.49);
+  assert.ok(mid.sky[1] < 1e-12 || 1 - mid.sky[1] < 1e-12);
+  assert.equal(b.scene.layers[1][1], false);
+  assert.deepEqual(cameraAt(shot.keys, 0).scene, layout);
+});

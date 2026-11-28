@@ -7,21 +7,12 @@ export async function loadPanorama(sky) {
   const image = new Image();
   image.src = new URL("./assets/" + sky.file + ".webp", import.meta.url).href;
   await image.decode();
-  // Bake the longitude into one panorama so environment lighting, sky, water
-  // reflections and the worker's texture all use exactly the same orientation.
-  const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  const offset = Math.round(sky.turn * canvas.width);
-  ctx.drawImage(image, offset, 0);
-  if (offset) ctx.drawImage(image, offset - canvas.width, 0);
   const small = document.createElement("canvas");
-  small.width = Math.min(1536, canvas.width);
+  small.width = Math.min(1536, image.naturalWidth);
   small.height = small.width / 2;
   const sampler = small.getContext("2d");
-  sampler.drawImage(canvas, 0, 0, small.width, small.height);
-  return { image: canvas, pixels: sampler.getImageData(0, 0, small.width, small.height) };
+  sampler.drawImage(image, 0, 0, small.width, small.height);
+  return { image, pixels: sampler.getImageData(0, 0, small.width, small.height) };
 }
 
 const fragmentShader = `

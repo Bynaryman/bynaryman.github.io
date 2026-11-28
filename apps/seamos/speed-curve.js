@@ -1,4 +1,4 @@
-// Two cubic Bézier handles describe progress along a camera segment over time.
+// Two cubic Bézier handles describe progress between scene keyframes over time.
 const shapes = {
   smooth: [1 / 3, 0, 2 / 3, 1],
   linear: [1 / 3, 1 / 3, 2 / 3, 2 / 3],
@@ -107,7 +107,7 @@ export function speedCurveEditor(save) {
   return function show(index, keys) {
     editor.hidden = index < 0;
     if (editor.hidden) return;
-    el("curve-segment").textContent = "View " + (index + 1) + " → " + (index + 2);
+    el("curve-segment").textContent = "Key " + (index + 1) + " → " + (index + 2);
     values = keys[index].curve ?? shapes.smooth;
     paint();
   };

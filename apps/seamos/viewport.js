@@ -152,32 +152,46 @@ export class Viewport {
     this.drawAxes();
   }
   prepareOcean(sky = defaultSky) {
-    if (sky !== defaultSky) return loadPanorama(sky);
-    if (!this.panoramaPromise)
-      this.panoramaPromise = loadPanorama(sky).catch((error) => {
-        this.panoramaPromise = null;
-        throw error;
-      });
-    return this.panoramaPromise;
+    this.panoramas ??= new Map();
+    let entry = this.panoramas.get(sky.file);
+    if (!entry) {
+      entry = {};
+      entry.promise = loadPanorama(sky)
+        .then((panorama) => (entry.data = panorama))
+        .catch((error) => {
+          this.panoramas.delete(sky.file);
+          throw error;
+        });
+      this.panoramas.set(sky.file, entry);
+    }
+    return entry.promise;
   }
-  setSky(sky, panorama) {
-    if (this.sky === sky && this.skyPixels) return;
+  setSky(sky, panorama = this.panoramas?.get(sky.file)?.data) {
+    const changed = this.skyPixels !== panorama.pixels;
+    if (!changed && sky.name === this.sky.name && sky.turn === this.sky.turn) return;
     this.sky = sky;
-    this.skyPixels = panorama.pixels;
-    this.workerHasSky = false;
-    if (this.renderer) {
-      if (this.ocean) this.ocean.setPanorama(panorama.image);
-      else {
-        this.ocean = new OceanPreview(panorama.image);
-        this.ocean.backdrop.visible = this.environment === "ocean";
-        this.world.add(this.ocean.backdrop);
+    if (changed) {
+      this.skyPixels = panorama.pixels;
+      this.workerHasSky = false;
+      if (this.renderer) {
+        if (this.ocean) this.ocean.setPanorama(panorama.image);
+        else {
+          this.ocean = new OceanPreview(panorama.image);
+          this.ocean.setWater(this.water);
+          this.ocean.backdrop.visible = this.environment === "ocean";
+          this.world.add(this.ocean.backdrop);
+        }
       }
     }
     if (this.environment === "ocean") this.lightOcean();
     this.update();
   }
   lightOcean() {
-    if (this.ocean) this.world.environment = this.ocean.sky;
+    this.world.environmentRotation.y = -2 * Math.PI * this.sky.turn;
+    if (this.ocean) {
+      this.world.environment = this.ocean.sky;
+      this.ocean.uniforms.skyTurn.value = -this.sky.turn;
+    }
     this.keyLight.position.fromArray(sunDirection(this.sky)).multiplyScalar(18);
     this.keyLight.color.set(this.sky.light);
   }
@@ -199,6 +213,7 @@ export class Viewport {
     this.world.environmentIntensity = ocean ? 1.2 : 0.78;
     if (ocean) this.lightOcean();
     else {
+      this.world.environmentRotation.y = 0;
       this.keyLight.position.set(-5, 9, -4);
       this.keyLight.color.set(0xffe0c0);
     }
@@ -331,7 +346,7 @@ export class Viewport {
       else mesh.geometry.deleteAttribute("color");
       mesh.material.vertexColors = !!colors.length;
     }
-    this.worker?.postMessage({ type: "colors", colors });
+    if (!this.movieActive) this.worker?.postMessage({ type: "colors", colors });
     this.apply();
   }
   setSpacing(spacing) {
@@ -363,7 +378,7 @@ export class Viewport {
     }
     this.applyVisibility();
   }
-  apply() {
+  apply(recompileMaterials = true) {
     for (const [i, layer] of this.layers.entries()) {
       const mesh = this.meshes[i],
         m = mesh.material,
@@ -382,7 +397,7 @@ export class Viewport {
       m.envMapIntensity = glass ? 1.15 : 1;
       mesh.castShadow = !glass;
       for (const child of mesh.children) child.castShadow = !glass;
-      m.needsUpdate = true;
+      if (recompileMaterials) m.needsUpdate = true;
     }
     if (this.renderer) this.renderer.toneMappingExposure = this.exposure;
     this.positionLayers();
@@ -617,6 +632,7 @@ export class Viewport {
     const capture = this.scan.enabled !== scan.enabled;
     this.scan = { ...scan };
     cancelAnimationFrame(this.scanFrame);
+    if (this.movieActive) return;
     if (this.trace && !this.traced.hidden) this.paintTrace(phase);
     else if (capture) this.drawPreview(phase);
     else if (this.renderer && scan.enabled) this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, phase);
@@ -647,9 +663,10 @@ export class Viewport {
     if (this.exposure !== exposure && this.renderer) {
       this.renderer.toneMappingExposure = exposure;
     }
-    if (redraw && (!this.trace || this.traced.hidden)) this.drawPreview();
+    if (!this.movieActive && redraw && (!this.trace || this.traced.hidden)) this.drawPreview();
     this.exposure = exposure;
     this.denoise = denoise;
+    if (this.movieActive) return;
     this.displayRevision++;
     if (this.trace)
       this.worker?.postMessage({ type: "display", revision: this.revision, displayRevision: this.displayRevision, exposure, denoise, effect });
@@ -758,9 +775,10 @@ export class Viewport {
       exposure: this.exposure,
       grid: this.grid.visible,
       ocean: this.environment === "ocean",
+      skyTurn: this.environment === "ocean" ? -this.sky.turn : 0,
       water: this.water,
       sunDirection: sunDirection(this.sky),
-      sunlight: this.sky.light,
+      sunlight: this.environment === "ocean" ? this.sky.light : defaultSky.light,
       denoise: this.denoise,
       effect: this.effect,
       displayRevision: this.displayRevision,

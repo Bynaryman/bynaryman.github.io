@@ -8,6 +8,7 @@ const skies = [
 ];
 export const defaultSky = { ...skies[0], turn: 0 };
 export function sharedSky(name, turn) {
+  if (name === defaultSky.name && turn === 0) return defaultSky;
   const sky = skies.find((s) => s.name === name);
   return sky && Number.isFinite(turn) && turn >= 0 && turn <= 1 ? { ...sky, turn } : defaultSky;
 }
@@ -90,7 +91,7 @@ export function sampleSky({ width, height, pixels }, d, skyTurn = 0) {
     iy = Math.floor(y),
     fx = x - ix,
     fy = y - iy;
-  const x0 = (ix + width) % width,
+  const x0 = ((ix % width) + width) % width,
     x1 = (x0 + 1) % width,
     y1 = Math.min(iy + 1, height - 1);
   const a = (iy * width + x0) * 4,
