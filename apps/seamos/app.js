@@ -36,12 +36,12 @@ const vp = new Viewport($("scene"), $("traced"), (message, failed) => {
   }
 });
 const frameGuide = exportFrameGuide(vp, () => imageDimensions($("export-dialog").open ? $("export-renderer").value === "trace" : !!vp.trace));
-const movie = moviePanel(
-  vp,
-  () => currentFile?.name.replace(/\.[^.]+$/, "") || "layout",
+const movie = moviePanel(vp, {
+  filename: () => currentFile?.name.replace(/\.[^.]+$/, "") || "layout",
   notice,
-  () => frameGuide.select("movie")
-);
+  selectMovieFrame: () => frameGuide.select("movie"),
+  onRecall: updateSceneInputs,
+});
 let lastReportedBackend;
 vp.onBackend = showBackend;
 function showBackend() {
@@ -82,6 +82,7 @@ function showRange(id, text) {
   $(id + "-value").textContent = text;
 }
 function updateSceneInputs() {
+  $("spacing").value = vp.spacing;
   showRange("spacing", $("spacing").value + "%");
   showRange("exposure", Number($("exposure").value).toFixed(2) + "×");
 }
@@ -123,7 +124,6 @@ async function selectPreset(p, active = () => true) {
     studioSpacing = vp.spacing;
     vp.spacing = 42;
   } else if (!ocean && wasOcean) vp.spacing = studioSpacing ?? 8;
-  $("spacing").value = vp.spacing;
   updateSceneInputs();
   preset = p;
   custom = false;
@@ -620,9 +620,8 @@ for (const id of ["surface", "color", "rough", "property"])
     updateMaterials();
   };
 $("spacing").oninput = () => {
-  vp.spacing = Number($("spacing").value);
+  vp.setSpacing(Number($("spacing").value));
   updateSceneInputs();
-  vp.apply();
 };
 function updateDisplay() {
   vp.setDisplay(Number($("exposure").value), $("denoise").value === "bilateral", $("effect").value);
@@ -943,7 +942,6 @@ function restoreLighting(s) {
   syncLighting();
 }
 function restoreScene(s) {
-  movie.restore(s.movie);
   const saved = new Map(s.layers.filter((row) => Array.isArray(row) && row.length === 7).map((row) => [row[0], row]));
   for (const l of layers) {
     const row = saved.get(l.key);
@@ -971,7 +969,8 @@ function restoreScene(s) {
   const index = layers.findIndex((l) => l.key === s.selected);
   if (index >= 0) selected = index;
   custom = s.custom === true;
-  if (inRange(s.spacing, 0, 100)) $("spacing").value = vp.spacing = s.spacing;
+  if (inRange(s.spacing, 0, 100)) vp.spacing = s.spacing;
+  movie.restore(s.movie);
   if (inRange(s.exposure, 0.35, 2)) $("exposure").value = s.exposure;
   if (["ink", "blueprint", "off"].includes(s.effect)) $("effect").value = s.effect;
   $("denoise").value = s.denoise === true ? "bilateral" : "off";

@@ -10,8 +10,8 @@ const up = new Vector3(0, 1, 0);
 const ids = ["orbit", "sun", "sea", "slice", "keys"];
 const $ = (id) => document.getElementById(id);
 
-function cameraKey(vp) {
-  return { position: vp.camera.position.toArray(), target: vp.controls.target.toArray(), fov: vp.camera.fov };
+function captureKey(vp) {
+  return { position: vp.camera.position.toArray(), target: vp.controls.target.toArray(), fov: vp.camera.fov, spacing: vp.spacing };
 }
 function validKey(key) {
   return (
@@ -38,9 +38,12 @@ export function cameraBetween(start, end, t) {
     polar = a.polar + (b.polar - a.polar) * f,
     yaw = a.yaw + shortest * f;
   const position = new Vector3().setFromSphericalCoords(radius, polar, yaw).add(target);
-  return { position: position.toArray(), target: target.toArray(), fov: start.fov + (end.fov - start.fov) * f };
+  const view = { position: position.toArray(), target: target.toArray(), fov: start.fov + (end.fov - start.fov) * f };
+  if (start.spacing !== undefined && end.spacing !== undefined) view.spacing = start.spacing + (end.spacing - start.spacing) * f;
+  return view;
 }
-function setCamera(vp, key) {
+function applyKey(vp, key) {
+  vp.setSpacing(key.spacing);
   vp.controls.target.fromArray(key.target);
   vp.camera.position.fromArray(key.position);
   vp.camera.fov = key.fov;
@@ -52,15 +55,19 @@ export function cameraAt(keys, t) {
   const i = Math.min(Math.floor(at), keys.length - 2);
   return cameraBetween(keys[i], keys[i + 1], at - i);
 }
-export function readShot(value = {}) {
+export function readShot(value = {}, sceneSpacing) {
   const effects = Array.isArray(value?.effects)
     ? ids.filter((id) => value.effects.includes(id))
     : [ids.includes(value?.preset) ? value.preset : "orbit"];
-  const keys = (Array.isArray(value?.keys) ? value.keys : [value?.start, value?.end]).filter(validKey).map(({ position, target, fov, curve }) => {
-    const key = { position, target, fov };
-    if (validCurve(curve)) key.curve = [...curve];
-    return key;
-  });
+  const keys = (Array.isArray(value?.keys) ? value.keys : [value?.start, value?.end])
+    .filter(validKey)
+    .map(({ position, target, fov, spacing, curve }) => {
+      const key = { position, target, fov };
+      const savedSpacing = Number.isFinite(spacing) && spacing >= 0 && spacing <= 100 ? spacing : sceneSpacing;
+      if (savedSpacing !== undefined) key.spacing = savedSpacing;
+      if (validCurve(curve)) key.curve = [...curve];
+      return key;
+    });
   return {
     effects,
     keys,
@@ -146,7 +153,7 @@ function previewTimeline(duration, fps, draw, signal) {
   });
 }
 
-export function moviePanel(vp, filename, notice, selectMovieFrame) {
+export function moviePanel(vp, { filename, notice, selectMovieFrame, onRecall }) {
   const dialog = $("movie-dialog"),
     options = $("movie-options"),
     canvas = $("movie-frame"),
@@ -191,11 +198,7 @@ export function moviePanel(vp, filename, notice, selectMovieFrame) {
     $("record-shot").disabled = !usable;
     const hint = $("movie-hint");
     hint.textContent =
-      useKeys && keys.length < 2
-        ? "Add at least two camera views to play this path."
-        : !vp.renderer
-          ? "Use ray tracing to export on this device."
-          : "";
+      useKeys && keys.length < 2 ? "Add at least two keyframes to play this path." : !vp.renderer ? "Use ray tracing to export on this device." : "";
     hint.hidden = !hint.textContent;
   }
   function showKeys(selected) {
@@ -205,13 +208,16 @@ export function moviePanel(vp, filename, notice, selectMovieFrame) {
     slider.setAttribute("aria-valuetext", duration + " seconds");
     slider.style.setProperty("--fill", (100 * (duration - Number(slider.min))) / (Number(slider.max) - Number(slider.min)) + "%");
     list.replaceChildren(
-      ...keys.map((_, i) => new Option("View " + (i + 1) + " · " + ((i * duration) / Math.max(1, keys.length - 1)).toFixed(1) + " s", i))
+      ...keys.map(
+        (key, i) =>
+          new Option("View " + (i + 1) + " · " + ((i * duration) / Math.max(1, keys.length - 1)).toFixed(1) + " s · " + key.spacing + "% spacing", i)
+      )
     );
     list.selectedIndex = selected;
     sync();
   }
   function restore(value) {
-    const s = readShot(value);
+    const s = readShot(value, vp.spacing);
     for (const id of ids) $("shot-" + id).checked = s.effects.includes(id);
     keys = s.keys;
     $("shot-duration").value = s.duration;
@@ -244,7 +250,7 @@ export function moviePanel(vp, filename, notice, selectMovieFrame) {
       signal = control.signal;
     job = control;
     exporting = record;
-    const initial = cameraKey(vp),
+    const initial = captureKey(vp),
       cut = { ...vp.cut },
       light = vp.keyLight.position.clone(),
       skyAngle = vp.world.environmentRotation.y;
@@ -273,7 +279,7 @@ export function moviePanel(vp, filename, notice, selectMovieFrame) {
         vp.setCut({ ...cut, enabled: true, position: 20 });
         if (!effects.has("keys")) vp.setView("cut");
       }
-      const base = cameraKey(vp),
+      const base = captureKey(vp),
         sliceStart = vp.cut.position,
         sliceEnd = sliceStart > 75 ? 20 : 80,
         origin = vp.section?.cutAt;
@@ -281,7 +287,7 @@ export function moviePanel(vp, filename, notice, selectMovieFrame) {
       // Absolute poses allow orbit, camera keys and slice tracking to compose
       // without camera drift when the preview skips an animation frame.
       function pose(t, loop = t) {
-        setCamera(vp, effects.has("keys") ? cameraAt(shot.keys, t) : base);
+        applyKey(vp, effects.has("keys") ? cameraAt(shot.keys, t) : base);
         if (effects.has("slice")) {
           vp.setCut({ ...vp.cut, position: sliceStart + (sliceEnd - sliceStart) * t * t * (3 - 2 * t) });
           const axis = vp.section.axis,
@@ -384,7 +390,7 @@ export function moviePanel(vp, filename, notice, selectMovieFrame) {
           vp.ocean.uniforms.waveTime.value = 0;
         }
         vp.camera.aspect = aspect;
-        setCamera(vp, initial);
+        applyKey(vp, initial);
         vp.controls.update();
         if (!trace) r.setDrawingBufferSize(vp.viewportWidth, vp.viewportHeight, ratio);
         vp.movieActive = false;
@@ -412,18 +418,21 @@ export function moviePanel(vp, filename, notice, selectMovieFrame) {
   list.onchange = () => {
     const key = keys[list.selectedIndex];
     if (key) {
-      setCamera(vp, key);
+      applyKey(vp, key);
+      onRecall();
       vp.controls.update();
       vp.update();
     }
     sync();
   };
   $("key-add").onclick = () => {
-    keys.push(cameraKey(vp));
+    keys.push(captureKey(vp));
     showKeys(keys.length - 1);
   };
   $("key-update").onclick = () => {
-    if (list.selectedIndex >= 0) Object.assign(keys[list.selectedIndex], cameraKey(vp));
+    if (list.selectedIndex < 0) return;
+    Object.assign(keys[list.selectedIndex], captureKey(vp));
+    showKeys(list.selectedIndex);
   };
   $("key-remove").onclick = () => {
     const i = list.selectedIndex;

@@ -342,18 +342,20 @@
               <label><input type="checkbox" role="switch" id="shot-sun" />Sun sweep</label>
               <label><input type="checkbox" role="switch" id="shot-sea" />Ocean swell · Bryce</label>
               <label><input type="checkbox" role="switch" id="shot-slice" />Follow the slice</label>
-              <label><input type="checkbox" role="switch" id="shot-keys" />Camera keyframes</label>
+              <label><input type="checkbox" role="switch" id="shot-keys" />Camera &amp; layer keyframes</label>
             </fieldset>
           </details>
           <details class="inspector-section fold" id="key-controls" open hidden>
-            <summary id="camera-path-heading">Camera path</summary>
+            <summary id="camera-path-heading">Keyframe path</summary>
             <select id="key-list" size="3" aria-labelledby="camera-path-heading" aria-describedby="key-hint"></select>
             <div class="key-actions">
               <button class="button" id="key-add">Add view</button><button class="button" id="key-update">Update</button
               ><button class="button" id="key-remove">Remove</button><button class="button" id="key-earlier">Move earlier</button
               ><button class="button" id="key-later">Move later</button>
             </div>
-            <p class="mode-hint" id="key-hint">Add two or more views. Select a keyframe to recall its camera.</p>
+            <p class="mode-hint" id="key-hint">
+              Add view saves the camera and layer spacing. Select a view to recall it, or use Update to save your edits.
+            </p>
             <details class="fold" id="speed-curve" open hidden>
               <summary>Speed curve <span id="curve-segment"></span></summary>
               <select id="curve-preset" aria-label="Speed curve preset">
@@ -377,7 +379,7 @@
                 </g>
               </svg>
               <p id="curve-help" class="mode-hint">
-                Drag the handles or use arrow keys. Time runs left to right. A steeper curve moves the camera faster.
+                Drag the handles or use arrow keys. Time runs left to right. A steeper curve changes the camera and layer spacing faster.
               </p>
             </details>
           </details>
