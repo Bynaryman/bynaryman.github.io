@@ -1,3 +1,4 @@
+import { readAppearance } from "./scene-state.js";
 import { exportFrameGuide } from "./export-frame.js";
 import { moviePanel } from "./movie.js";
 import { defaultCut, hasWiring } from "./cutaway.js";
@@ -5,7 +6,7 @@ import { currentSize, renderImage } from "./image-export.js";
 import { defaultFinish, defaultScan } from "./surface-effects.js";
 import { icon } from "./icons.js";
 import { presets, makeLayers, applyPreset, randomMaterial, randomPalette, randomBaseColor, randomEffectColors } from "./materials.js";
-import { defaultSky, defaultWater, randomSky, randomWater, sharedSky, sharedWater } from "./bryce.js";
+import { defaultSky, defaultWater, randomSky, randomWater, sharedSky } from "./bryce.js";
 import { layoutByteLimit, readView, remoteFile, viewLink } from "./share-view.js";
 import { logicType } from "./logic-types.js";
 import { colorLayout, shuffleColorOffset } from "./cell-colors.js";
@@ -40,7 +41,9 @@ const movie = moviePanel(vp, {
   filename: () => currentFile?.name.replace(/\.[^.]+$/, "") || "layout",
   notice,
   selectMovieFrame: () => frameGuide.select("movie"),
-  onRecall: updateSceneInputs,
+  captureAppearance,
+  applyAppearance,
+  showAppearance,
 });
 let lastReportedBackend;
 vp.onBackend = showBackend;
@@ -118,7 +121,7 @@ async function selectPreset(p, active = () => true) {
       return;
     }
   }
-  if (ticket !== presetRequest || !active()) return;
+  if (ticket !== presetRequest || !active() || vp.movieActive) return;
   const wasOcean = vp.environment === "ocean";
   if (ocean && !wasOcean) {
     studioSpacing = vp.spacing;
@@ -297,12 +300,24 @@ function switchTab(active) {
   }
 }
 const paletteOffsets = { hierarchy: null, logic: null, pe: null };
-function updateColorMode() {
-  const mode = $("color-mode").value;
-  $("reveal-pe").hidden = mode !== "pe";
+let activeColorMode = "layer",
+  colorLegend = [];
+function setColorMode(mode) {
+  activeColorMode = mode;
   const { colors, legend } = colorLayout(layers, mode, cellNames, currentCell, paletteOffsets[mode]);
-  $("shuffle-cell-colors").disabled = !layers.length;
+  colorLegend = legend;
   vp.setColors(colors);
+}
+function updateColorMode() {
+  setColorMode($("color-mode").value);
+  showColorMode();
+}
+function showColorMode() {
+  const mode = activeColorMode,
+    legend = colorLegend;
+  $("color-mode").value = mode;
+  $("reveal-pe").hidden = mode !== "pe";
+  $("shuffle-cell-colors").disabled = !layers.length;
   const hint = $("color-hint");
   hint.hidden = mode === "layer";
   hint.textContent =
@@ -432,6 +447,8 @@ async function loadFile(file, cell, state) {
       worker.postMessage({ buffer, cell }, [buffer]);
     });
     if (id === request) {
+      await movie.stop();
+      if (id !== request) return;
       install(result, file, cell !== undefined);
       if (state) restoreScene(state);
     }
@@ -596,7 +613,7 @@ $("shuffle-sky").onclick = async () => {
     next = randomSky(vp.sky);
   try {
     const panorama = await vp.prepareOcean(next);
-    if (ticket !== skyRequest || vp.environment !== "ocean") return;
+    if (ticket !== skyRequest || vp.environment !== "ocean" || vp.movieActive) return;
     vp.setSky(next, panorama);
     showEnvironment();
     renderPresets();
@@ -891,105 +908,121 @@ window.addEventListener("drop", (e) => {
   const file = e.dataTransfer.files[0];
   if (file) loadFile(file);
 });
-function sceneState() {
+function captureAppearance() {
   return {
-    version: 1,
-    filename: currentFile.name,
-    cell: currentCell,
     preset: preset.id,
     custom,
     layers: layers.map((l) => [l.key, l.visible, l.style.type, l.style.color, l.style.roughness, l.style.metalness, l.style.ior]),
     peeled: [...peeled],
     peReveal: [...peReveal],
     selected: layers[selected]?.key,
-    colorMode: $("color-mode").value,
-    movie: movie.state(),
+    colorMode: activeColorMode,
     palette: { ...paletteOffsets },
-    spacing: vp.spacing,
     exposure: vp.exposure,
     effect: vp.effect,
     cut: { ...vp.cut },
     finish: { ...vp.finish },
     scan: { ...vp.scan, phase: vp.scanPosition() },
     grid: vp.grid.visible,
+    view: $("view").value,
+    sky: [vp.sky.name, vp.sky.turn],
+    water: vp.water === defaultWater ? defaultWater : structuredClone(vp.water),
+  };
+}
+function sceneState() {
+  return {
+    ...captureAppearance(),
+    version: 1,
+    filename: currentFile.name,
+    cell: currentCell,
+    movie: movie.state(),
+    spacing: vp.spacing,
     trace: !!vp.trace,
     samples: vp.samples,
     denoise: vp.denoise,
-    view: $("view").value,
     fov: vp.camera.fov,
     position: vp.camera.position.toArray(),
     target: vp.controls.target.toArray(),
     aspect: vp.camera.aspect,
-    sky: vp.environment === "ocean" ? [vp.sky.name, vp.sky.turn] : undefined,
-    water: vp.environment === "ocean" && vp.water !== defaultWater ? vp.water : undefined,
   };
 }
-const inRange = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
-function restoreLighting(s) {
-  const color = (v, fallback) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
-  const f = s.finish ?? {},
-    sc = s.scan ?? {};
-  vp.setFinish({ allMetals: f.allMetals === true, face: color(f.face, defaultFinish.face), rim: color(f.rim, defaultFinish.rim) });
-  vp.setScan(
-    {
-      enabled: sc.enabled === true,
-      speed: inRange(sc.speed, 0, 4) ? sc.speed : 1,
-      band: color(sc.band, defaultScan.band),
-      trail: color(sc.trail, defaultScan.trail),
-    },
-    inRange(sc.phase, 0, 1) ? sc.phase : 0.32
-  );
-  syncLighting();
-}
-function restoreScene(s) {
-  const saved = new Map(s.layers.filter((row) => Array.isArray(row) && row.length === 7).map((row) => [row[0], row]));
-  for (const l of layers) {
-    const row = saved.get(l.key);
-    if (!row) continue;
-    const [, visible, type, color, roughness, metalness, ior] = row;
-    if (typeof visible === "boolean") l.visible = visible;
-    if (
-      ["glass", "metal", "matte", "iridescent"].includes(type) &&
-      typeof color === "string" &&
-      /^#[0-9a-f]{6}$/i.test(color) &&
-      inRange(roughness, 0, 1) &&
-      inRange(metalness, 0, 1) &&
-      inRange(ior, 1, 2.5)
-    )
-      l.style = { type, color, roughness, metalness, ior };
+const sameFields = (a, b) => Object.keys(a).every((k) => a[k] === b[k]);
+function applyAppearance(s) {
+  preset = presets.find((p) => p.id === s.preset);
+  custom = s.custom;
+  const ocean = preset.environment === "ocean";
+  const sky = sharedSky(...s.sky);
+  if (ocean) vp.setSky(sky);
+  else vp.sky = sky;
+  if (vp.water !== s.water) vp.setWater(s.water);
+  vp.setEnvironment(ocean ? "ocean" : "studio");
+  let materialsChanged = false,
+    materialTypesChanged = false,
+    visibilityChanged = false;
+  for (const [i, l] of layers.entries()) {
+    const [, visible, type, color, roughness, metalness, ior] = s.layers[i];
+    const style = { type, color, roughness, metalness, ior };
+    if (!sameFields(style, l.style)) {
+      if (l.style.type !== type) materialTypesChanged = true;
+      l.style = style;
+      materialsChanged = true;
+    }
+    if (l.visible !== visible) {
+      l.visible = visible;
+      visibilityChanged = true;
+    }
   }
-  const hidden = new Set(layers.filter((l) => !l.visible).map((l) => l.key));
-  peeled = Array.isArray(s.peeled) ? [...new Set(s.peeled.filter((k) => hidden.has(k)))] : [];
-  peReveal =
-    Array.isArray(s.peReveal) && !$("pe-option").disabled
-      ? upperLayers()
-          .map((l) => l.key)
-          .filter((k) => peeled.includes(k) && s.peReveal.includes(k))
-      : [];
-  const index = layers.findIndex((l) => l.key === s.selected);
-  if (index >= 0) selected = index;
-  custom = s.custom === true;
-  if (inRange(s.spacing, 0, 100)) vp.spacing = s.spacing;
-  movie.restore(s.movie);
-  if (inRange(s.exposure, 0.35, 2)) $("exposure").value = s.exposure;
-  if (["ink", "blueprint", "off"].includes(s.effect)) $("effect").value = s.effect;
-  $("denoise").value = s.denoise === true ? "bilateral" : "off";
-  if ([4, 16, 64, 256].includes(s.samples)) $("samples").value = vp.samples = s.samples;
-  if (typeof s.grid === "boolean") vp.grid.visible = s.grid;
-  $("grid").setAttribute("aria-pressed", String(vp.environment !== "ocean" && vp.grid.visible));
-  for (const key of Object.keys(paletteOffsets)) paletteOffsets[key] = inRange(s.palette?.[key], 0, 1) ? s.palette[key] : null;
-  if (["layer", "logic", "hierarchy", ...($("pe-option").disabled ? [] : ["pe"])].includes(s.colorMode)) $("color-mode").value = s.colorMode;
-  updateColorMode();
-  const cut = s.cut || defaultCut;
-  vp.setCut({
-    enabled: cut.enabled === true,
-    axis: cut.axis === "x" ? "x" : "y",
-    position: inRange(cut.position, 0, 100) ? cut.position : 50,
-    oxide: cut.oxide !== false,
-    trueScale: cut.trueScale === true,
-  });
+  const mode = s.colorMode === "pe" && $("pe-option").disabled ? "layer" : s.colorMode;
+  const colorsChanged = activeColorMode !== mode || paletteOffsets[mode] !== s.palette[mode];
+  Object.assign(paletteOffsets, s.palette);
+  if (colorsChanged) setColorMode(mode);
+  else if (materialsChanged) vp.apply(materialTypesChanged);
+  else if (visibilityChanged) vp.applyVisibility();
+  if (!sameFields(s.cut, vp.cut)) vp.setCut(s.cut);
+  if (!sameFields(s.finish, vp.finish)) vp.setFinish(s.finish);
+  const { phase, ...scan } = s.scan;
+  vp.setScan(scan, phase);
+  vp.grid.visible = s.grid;
+  vp.gridUniform.value = Number(s.grid);
+  vp.setDisplay(s.exposure, vp.denoise, s.effect);
+}
+function showAppearance(s) {
+  ++presetRequest;
+  ++skyRequest;
+  peeled = [...s.peeled];
+  const revealed = new Set(s.peReveal);
+  peReveal = $("pe-option").disabled
+    ? []
+    : upperLayers()
+        .map((layer) => layer.key)
+        .filter((key) => revealed.has(key));
+  const i = layers.findIndex((l) => l.key === s.selected);
+  if (i >= 0) selected = i;
+  $("view").value = s.view;
+  $("exposure").value = vp.exposure;
+  $("effect").value = vp.effect;
+  const ocean = vp.environment === "ocean";
+  $("grid").disabled = ocean;
+  $("grid").title = ocean ? "Grid is available on the studio floor" : "Toggle grid";
+  $("grid").setAttribute("aria-pressed", String(!ocean && vp.grid.visible));
+  updateSceneInputs();
+  syncLighting();
   syncCut();
-  if (["perspective", "horizon", "top", "front", ...(vp.cut.enabled ? ["cut"] : [])].includes(s.view)) $("view").value = s.view;
+  syncMaterial();
+  showColorMode();
+  showEnvironment();
+  renderPresets();
+  renderLayers();
+}
+const inRange = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
+function restoreScene(s) {
+  const appearance = readAppearance(s, captureAppearance());
+  if (inRange(s.spacing, 0, 100)) vp.setSpacing(s.spacing);
+  if ([4, 16, 64, 256].includes(s.samples)) $("samples").value = vp.samples = s.samples;
+  $("denoise").value = s.denoise === true ? "bilateral" : "off";
+  applyAppearance(appearance);
+  showAppearance(appearance);
+  movie.restore(s.movie, appearance);
   vp.setView($("view").value);
   if (inRange(s.fov, 1, 120)) {
     vp.camera.fov = s.fov;
@@ -1006,7 +1039,6 @@ function restoreScene(s) {
     }
     vp.controls.update();
   }
-  restoreLighting(s);
   vp.trace = s.trace === true || !vp.renderer;
   vp.traceBackend = null;
   updateDisplay();
@@ -1088,6 +1120,8 @@ async function openInitial() {
   const id = beginImport(),
     url = new URL(location.href);
   try {
+    await movie.stop();
+    if (request !== id) return;
     const { state, file } = await readView(url);
     if (request !== id) return;
     const p = presets.find((p) => p.id === (state?.preset || url.searchParams.get("preset")));
@@ -1098,20 +1132,25 @@ async function openInitial() {
       $("effect").value = effect;
       updateDisplay();
     }
-    if (p?.environment === "ocean" && state) {
-      const sky = sharedSky(...(Array.isArray(state.sky) ? state.sky.slice(0, 2) : []));
-      if (sky.name !== defaultSky.name || sky.turn !== 0) {
-        const panorama = await vp.prepareOcean(sky);
-        if (request !== id) return;
-        vp.setSky(sky, panorama);
+    if (state) {
+      const scenes = [state, ...(Array.isArray(state.movie?.keys) ? state.movie.keys.map((k) => k?.scene) : [])];
+      const skies = new Map();
+      for (const scene of scenes) {
+        const environment = presets.find((item) => item.id === scene?.preset) ?? preset;
+        if (environment.environment !== "ocean") continue;
+        const savedSky = scene?.sky ?? state.sky;
+        const sky = sharedSky(...(Array.isArray(savedSky) ? savedSky.slice(0, 2) : []));
+        skies.set(sky.file, sky);
       }
-      vp.setWater(sharedWater(state.water));
-      showEnvironment();
-      renderPresets();
+      await Promise.all([...skies.values()].map((sky) => vp.prepareOcean(sky)));
+      if (request !== id) return;
     }
-    if (!state) vp.setCut({ ...defaultCut, enabled: url.searchParams.get("cut") === "1" });
-    if (!state)
-      restoreLighting({ finish: { allMetals: url.searchParams.get("film") === "1" }, scan: { enabled: url.searchParams.get("scan") === "1" } });
+    if (!state) {
+      vp.setCut({ ...defaultCut, enabled: url.searchParams.get("cut") === "1" });
+      vp.setFinish({ ...defaultFinish, allMetals: url.searchParams.get("film") === "1" });
+      vp.setScan({ ...defaultScan, enabled: url.searchParams.get("scan") === "1" }, 0.32);
+      syncLighting();
+    }
     if (file) await loadFile(file, state?.cell, state);
     else await demo(state?.cell, state);
     if (!state && url.searchParams.get("color") === "pe" && !$("pe-option").disabled && (file ? currentFile === file : currentFile?.sample)) {

@@ -342,19 +342,19 @@
               <label><input type="checkbox" role="switch" id="shot-sun" />Sun sweep</label>
               <label><input type="checkbox" role="switch" id="shot-sea" />Ocean swell · Bryce</label>
               <label><input type="checkbox" role="switch" id="shot-slice" />Follow the slice</label>
-              <label><input type="checkbox" role="switch" id="shot-keys" />Camera &amp; layer keyframes</label>
+              <label><input type="checkbox" role="switch" id="shot-keys" />Scene keyframes</label>
             </fieldset>
           </details>
           <details class="inspector-section fold" id="key-controls" open hidden>
             <summary id="camera-path-heading">Keyframe path</summary>
             <select id="key-list" size="3" aria-labelledby="camera-path-heading" aria-describedby="key-hint"></select>
             <div class="key-actions">
-              <button class="button" id="key-add">Add view</button><button class="button" id="key-update">Update</button
+              <button class="button" id="key-add">Add keyframe</button><button class="button" id="key-update">Update</button
               ><button class="button" id="key-remove">Remove</button><button class="button" id="key-earlier">Move earlier</button
               ><button class="button" id="key-later">Move later</button>
             </div>
             <p class="mode-hint" id="key-hint">
-              Add view saves the camera and layer spacing. Select a view to recall it, or use Update to save your edits.
+              Each keyframe saves the scene. Select one to recall it, or use Update to replace it with your edits.
             </p>
             <details class="fold" id="speed-curve" open hidden>
               <summary>Speed curve <span id="curve-segment"></span></summary>
@@ -365,7 +365,7 @@
                 <option value="decelerate">Ease out</option>
                 <option value="custom" disabled>Custom</option>
               </select>
-              <svg id="curve-plot" viewBox="0 0 228 110" role="group" aria-label="Keyframe timing curve" aria-describedby="curve-help">
+              <svg id="curve-plot" viewBox="0 0 228 110" role="group" aria-label="Scene timing curve" aria-describedby="curve-help">
                 <path class="curve-grid" d="M14 12V97H214 M14 54.5H214 M114 12V97" />
                 <path id="curve-tangents" />
                 <path id="curve-line" />
@@ -379,7 +379,8 @@
                 </g>
               </svg>
               <p id="curve-help" class="mode-hint">
-                Drag the handles or use arrow keys. Time runs left to right. A steeper curve changes the camera and layer spacing faster.
+                Drag the handles or use arrow keys. Time runs left to right. A steeper curve changes the scene faster. Switches and material types
+                change at the next keyframe.
               </p>
             </details>
           </details>

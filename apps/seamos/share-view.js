@@ -1,6 +1,7 @@
 // Geometry is either fetched from its original URL or carried in the fragment.
 export const layoutByteLimit = 64 * 1024 * 1024;
 const linkLimit = 1900000;
+const settingsByteLimit = 1024 * 1024;
 const longLink = "This layout is too large to put in a link. Enter a hosted GDS or OASIS URL.";
 const invalid = "This SeaMOS view link is invalid or incomplete.";
 
@@ -67,7 +68,9 @@ export async function viewLink(base, state, file, source) {
   url.hash = "";
   if (source) url.searchParams.set("model", modelURL(source));
   const params = new URLSearchParams();
-  params.set("view", await encode(new Blob([JSON.stringify(state)]), 1024 * 1024, "View settings are too large to share."));
+  const settings = new Blob([JSON.stringify(state)]);
+  if (settings.size > settingsByteLimit) throw new Error("View settings are too large to share.");
+  params.set("view", await encode(settings, settingsByteLimit, "View settings are too large to share."));
   if (!file.sample && !source) {
     params.set("file", await encode(file, Math.floor((linkLimit - params.toString().length - url.href.length - 128) * 0.75), longLink));
   }
@@ -80,7 +83,7 @@ export async function readView(url) {
   const params = new URLSearchParams(url.hash.slice(1));
   let state = null;
   if (params.has("view")) {
-    state = JSON.parse(await (await decode(params.get("view"), 1024 * 1024)).text());
+    state = JSON.parse(await (await decode(params.get("view"), settingsByteLimit)).text());
     if (state?.version !== 1 || !Array.isArray(state.layers) || typeof state.cell !== "string") throw new Error(invalid);
   }
   let file;
