@@ -44,7 +44,7 @@ function preview(vp, ctx, width, height, phase) {
     vp.camera.aspect = width / height;
     vp.camera.updateProjectionMatrix();
     vp.camera.updateMatrixWorld();
-    vp.drawPreview(phase);
+    vp.drawPreview(phase, vp.camera);
     ctx.drawImage(vp.canvas, 0, 0);
   } finally {
     r.setDrawingBufferSize(widthBefore, heightBefore, ratio);
@@ -58,6 +58,7 @@ async function traceTiles(vp, ctx, width, height, samples, phase, signal, progre
     scan = { ...vp.scan };
   if (
     vp.trace &&
+    vp.frameZoom === 1 &&
     !vp.traced.hidden &&
     f?.width === width &&
     f.height === height &&

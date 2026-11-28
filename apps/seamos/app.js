@@ -1,3 +1,4 @@
+import { exportFrameGuide } from "./export-frame.js";
 import { moviePanel } from "./movie.js";
 import { defaultCut, hasWiring } from "./cutaway.js";
 import { currentSize, renderImage } from "./image-export.js";
@@ -34,7 +35,13 @@ const vp = new Viewport($("scene"), $("traced"), (message, failed) => {
     showMode();
   }
 });
-const movie = moviePanel(vp, () => currentFile?.name.replace(/\.[^.]+$/, "") || "layout", notice);
+const frameGuide = exportFrameGuide(vp, () => imageDimensions($("export-dialog").open ? $("export-renderer").value === "trace" : !!vp.trace));
+const movie = moviePanel(
+  vp,
+  () => currentFile?.name.replace(/\.[^.]+$/, "") || "layout",
+  notice,
+  () => frameGuide.select("movie")
+);
 let lastReportedBackend;
 vp.onBackend = showBackend;
 function showBackend() {
@@ -66,6 +73,7 @@ function showMode() {
   }
   $("preview-mode").disabled = !vp.renderer;
   $("samples-field").hidden = !vp.trace;
+  frameGuide.update();
   showBackend();
 }
 function showRange(id, text) {
@@ -280,6 +288,7 @@ inspectorDepth.onclick = () => {
 };
 const tabs = ["material", "cells", "layers", "motion"];
 function switchTab(active) {
+  if (active === "motion" && $("motion-tab").getAttribute("aria-selected") !== "true") frameGuide.select("movie");
   for (const name of tabs) {
     const on = name === active;
     $(name + "-tab").setAttribute("aria-selected", String(on));
@@ -774,11 +783,17 @@ $("scene").onkeydown = (e) => {
   }
 };
 let exporting;
+function imageDimensions(trace) {
+  const size = $("export-size").value;
+  if (size === "current") return currentSize(vp, trace);
+  if (size === "hd") return [1920, 1080];
+  if (size === "4k") return [3840, 2160];
+  return [Number($("export-width").value), Number($("export-height").value)];
+}
 function exportFields() {
   const trace = $("export-renderer").value === "trace";
-  const size = $("export-size").value;
-  const dimensions = size === "current" ? currentSize(vp, trace) : size === "hd" ? [1920, 1080] : size === "4k" ? [3840, 2160] : null;
-  if (dimensions) [$("export-width").value, $("export-height").value] = dimensions;
+  if ($("export-size").value !== "custom") [$("export-width").value, $("export-height").value] = imageDimensions(trace);
+  frameGuide.update();
   $("export-sampling").hidden = !trace;
   $("encoding-quality").hidden = $("export-format").value === "image/png";
   showRange("export-quality", $("export-quality").value + "%");
@@ -790,12 +805,14 @@ $("export").onclick = () => {
   $("export-status").textContent = "";
   exportFields();
   $("export-dialog").showModal();
+  frameGuide.select("photo");
 };
 for (const id of ["export-size", "export-format", "export-renderer"]) $(id).onchange = exportFields;
 $("export-quality").oninput = exportFields;
 for (const id of ["export-width", "export-height"])
   $(id).oninput = () => {
     $("export-size").value = "custom";
+    frameGuide.update();
   };
 $("export-close").onclick = () => $("export-dialog").close();
 function exportBusy(busy) {
@@ -807,6 +824,7 @@ $("export-dialog").onclose = () => {
   exporting?.abort();
   exporting = null;
   exportBusy(false);
+  frameGuide.update();
 };
 $("export-form").onsubmit = async (e) => {
   e.preventDefault();

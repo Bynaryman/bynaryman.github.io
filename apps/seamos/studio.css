@@ -1261,3 +1261,100 @@ html:not([data-inspector="advanced"]) .advanced-only {
 #motion-panel .cell-actions {
   margin-top: 12px;
 }
+
+#camera-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: 1px solid #fff;
+  box-shadow:
+    inset 0 0 0 1px #17192380,
+    0 0 0 200vmax #10131ab8;
+}
+#frame-tools {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 3px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font: 0.72rem var(--mono);
+}
+#frame-source {
+  width: auto;
+  font: inherit;
+  padding: 4px 25px 4px 6px;
+}
+#speed-curve {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+#speed-curve > summary {
+  font-size: 0.8rem;
+}
+#curve-segment {
+  margin-left: 4px;
+  font: 0.72rem var(--mono);
+  color: var(--muted);
+}
+#curve-preset {
+  margin: 8px 0 5px;
+}
+#curve-plot {
+  width: 100%;
+  display: block;
+  touch-action: none;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+#curve-plot path {
+  fill: none;
+}
+.curve-grid {
+  stroke: var(--line);
+  stroke-width: 0.65;
+}
+#curve-line {
+  stroke: var(--blue);
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+#curve-tangents {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+#curve-plot g {
+  cursor: grab;
+}
+#curve-plot g:active {
+  cursor: grabbing;
+}
+.handle-hit {
+  fill: transparent;
+}
+.handle-dot {
+  fill: var(--paper);
+  stroke: var(--blue);
+  stroke-width: 2.5;
+}
+#curve-plot g:focus-visible .handle-dot {
+  fill: var(--blue);
+}
+#preview-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+}
+#shot-time {
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--blue);
+}
