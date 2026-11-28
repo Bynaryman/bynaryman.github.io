@@ -374,6 +374,43 @@ test("old start/end links and combined motion settings restore without losing ca
   assert.deepEqual(readShot({ effects: [] }).effects, []);
 });
 
+test("camera guide bounds reproduce export rays for a portrait photo and a widescreen movie", async () => {
+  const { fitExportFrame, movieSize } = await import("../apps/seamos/export-frame.js");
+  for (const [width, height, outW, outH] of [
+    [900, 400, 300, 400],
+    [360, 410, ...movieSize(720)],
+    [640, 360, ...movieSize(360)],
+  ]) {
+    const frame = fitExportFrame(width, height, outW, outH);
+    assert.ok(Math.abs(frame.width - width) < 1e-9 || Math.abs(frame.height - height) < 1e-9);
+    assert.ok(frame.width <= width && frame.height <= height);
+    // At the frame's top-right corner both cameras must have the same ray
+    // direction, expressed here in units of the export's vertical half-FOV tangent.
+    assert.ok(Math.abs(frame.height / height / frame.zoom - 1) < 1e-9);
+    assert.ok(Math.abs(((frame.width / width) * (width / height)) / frame.zoom - outW / outH) < 1e-9);
+  }
+});
+
+test("each camera interval follows its saved timing curve and legacy intervals retain smooth easing", async () => {
+  const { cameraAt, readShot } = await import("../apps/seamos/movie.js");
+  const keys = [0, 1, 2].map((x) => ({ position: [x, 0, 3], target: [x, 0, 0], fov: 28 }));
+  keys[0].curve = [0.2, 0.1, 0.7, 0.6];
+  keys[1].curve = [0, 0, 1, 1];
+  keys[2].curve = [1, 0, -1, 1];
+  const shot = readShot({ keys, duration: 43.5 });
+  assert.equal(shot.duration, 43.5);
+  assert.deepEqual(shot.keys[0].curve, keys[0].curve);
+  assert.equal(shot.keys[2].curve, undefined);
+  assert.deepEqual(readShot(shot), shot);
+  // Evaluate the first Bézier at parameter 1/2, then look up that time in the path.
+  const time = (1 + 3 * (0.2 + 0.7)) / 8;
+  const progress = (1 + 3 * (0.1 + 0.6)) / 8;
+  assert.ok(Math.abs(cameraAt(shot.keys, time / 2).target[0] - progress) < 1e-7);
+  assert.equal(cameraAt(shot.keys, 0.625).target[0], 1.25);
+  delete shot.keys[1].curve;
+  assert.equal(cameraAt(shot.keys, 0.625).target[0], 1.15625);
+});
+
 test("Bryce wave phase and panorama rotation animate the CPU ray scene and loop back", async () => {
   const { waterNormal, defaultWater, sampleSky } = await import("../apps/seamos/bryce.js");
   const { Vector3 } = await import("../apps/seamos/lib/intersections.js");

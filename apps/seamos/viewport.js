@@ -22,6 +22,8 @@ export class Viewport {
     this.sky = defaultSky;
     this.water = defaultWater;
     this.camera = new T.PerspectiveCamera(29, 1, 0.06, 500);
+    this.frameZoom = 1;
+    this.guideCamera = new T.PerspectiveCamera();
     this.controls = new T.OrbitControls(this.camera, canvas);
     this.controls.maxPolarAngle = Math.PI * 0.485;
     this.controls.minDistance = 0.4;
@@ -219,6 +221,7 @@ export class Viewport {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.renderer?.setSize(w, h, false);
+    this.onResize?.();
     this.update();
   }
   setLayout(layers, width, height, skyWiring) {
@@ -547,7 +550,14 @@ export class Viewport {
       }
     });
   }
-  drawPreview(phase = this.scanPosition()) {
+  displayCamera() {
+    if (this.frameZoom === 1) return this.camera;
+    this.guideCamera.copy(this.camera, false);
+    this.guideCamera.zoom *= this.frameZoom;
+    this.guideCamera.updateProjectionMatrix();
+    return this.guideCamera;
+  }
+  drawPreview(phase = this.scanPosition(), camera = this.displayCamera()) {
     if (!this.renderer) return;
     if (this.caps.visible && this.capsDirty) this.buildCaps();
     if (this.sharedLayout) {
@@ -565,19 +575,19 @@ export class Viewport {
         }
       }
     }
-    if (this.environment === "ocean") this.ocean.renderReflection(this.renderer, this.world, this.camera);
-    this.renderer.render(this.world, this.camera);
+    if (this.environment === "ocean") this.ocean.renderReflection(this.renderer, this.world, camera);
+    this.renderer.render(this.world, camera);
     if (this.effect !== "off" || this.scan.enabled) {
       this.previewEffect ??= new PreviewEffect();
       this.previewEffect.capture(
         this.renderer,
         this.world,
-        this.camera,
+        camera,
         this.scan.enabled,
         stackRange(this.layers),
         this.section ? this.clipPlanes : null
       );
-      this.previewEffect.draw(this.renderer, this.camera, this.effect, this.scan, phase);
+      this.previewEffect.draw(this.renderer, camera, this.effect, this.scan, phase);
     }
   }
   scanPosition(now = performance.now()) {
@@ -709,7 +719,7 @@ export class Viewport {
     }
     const [width, height] = currentSize(this, true);
     this.onRenderState("Tracing reflections…");
-    this.worker.postMessage(this.traceSettings(width, height));
+    this.worker.postMessage(this.traceSettings(width, height, this.displayCamera()));
   }
   sendSky(worker) {
     const { data: pixels, width, height } = this.skyPixels;
@@ -721,8 +731,8 @@ export class Viewport {
     if (this.vertexColors.length) worker.postMessage({ type: "colors", colors: this.vertexColors });
     return worker;
   }
-  traceSettings(width, height) {
-    this.camera.updateMatrixWorld();
+  traceSettings(width, height, camera = this.camera) {
+    camera.updateMatrixWorld();
     return {
       type: "render",
       revision: this.revision,
@@ -733,9 +743,9 @@ export class Viewport {
       finish: { ...this.finish },
       section: this.section,
       range: stackRange(this.layers),
-      matrix: this.camera.matrixWorld.elements.slice(),
-      fov: this.camera.fov,
-      aspect: this.camera.aspect,
+      matrix: camera.matrixWorld.elements.slice(),
+      fov: camera.getEffectiveFOV(),
+      aspect: camera.aspect,
       exposure: this.exposure,
       grid: this.grid.visible,
       ocean: this.environment === "ocean",

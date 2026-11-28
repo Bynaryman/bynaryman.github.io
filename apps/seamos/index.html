@@ -147,6 +147,10 @@
         <button class="button" id="stop-movie">Stop</button>
       </div>
       <canvas id="movie-frame" width="640" height="360" aria-label="Animated chip view"></canvas>
+      <div id="preview-transport" hidden>
+        <button id="pause-shot" class="button" type="button">Pause</button>
+        <input type="range" id="shot-time" aria-label="Movie playhead" min="0" step="1" value="0" />
+      </div>
       <output id="movie-status" role="status"></output>
     </dialog>
     <main class="workspace">
@@ -176,6 +180,14 @@
               tabindex="0"
             ></canvas>
             <canvas id="traced" hidden aria-hidden="true"></canvas>
+            <div id="camera-frame" aria-hidden="true" hidden></div>
+            <div id="frame-tools" hidden>
+              <select id="frame-source" aria-label="Export frame source">
+                <option value="photo">Photo frame</option>
+                <option value="movie">Movie frame</option>
+              </select>
+              <output id="frame-size" for="frame-source"></output>
+            </div>
             <div class="view-bottom">
               <canvas id="axes" width="110" height="100" aria-label="Three-dimensional orientation axes"></canvas>
               <div class="tools" aria-label="Camera controls">
@@ -186,6 +198,16 @@
                 <button class="icon-button" id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
                 <button class="icon-button" id="fit" title="Fit layout (F)" aria-label="Fit layout"><i data-icon="fit"></i></button>
                 <span class="divider"></span>
+                <button
+                  class="icon-button"
+                  id="frame-toggle"
+                  title="Show export frame"
+                  aria-label="Show export frame"
+                  aria-pressed="false"
+                  aria-controls="frame-tools camera-frame"
+                >
+                  <i data-icon="camera"></i>
+                </button>
                 <button class="icon-button" id="grid" title="Toggle grid" aria-label="Show grid" aria-pressed="true"><i data-icon="grid"></i></button>
               </div>
               <span class="view-hint">Drag to orbit · Scroll to zoom</span>
@@ -332,16 +354,39 @@
               ><button class="button" id="key-later">Move later</button>
             </div>
             <p class="mode-hint" id="key-hint">Add two or more views. Select a keyframe to recall its camera.</p>
+            <details class="fold" id="speed-curve" open hidden>
+              <summary>Speed curve <span id="curve-segment"></span></summary>
+              <select id="curve-preset" aria-label="Speed curve preset">
+                <option value="smooth">Ease in and out</option>
+                <option value="linear">Linear</option>
+                <option value="accelerate">Ease in</option>
+                <option value="decelerate">Ease out</option>
+                <option value="custom" disabled>Custom</option>
+              </select>
+              <svg id="curve-plot" viewBox="0 0 228 110" role="group" aria-label="Keyframe timing curve" aria-describedby="curve-help">
+                <path class="curve-grid" d="M14 12V97H214 M14 54.5H214 M114 12V97" />
+                <path id="curve-tangents" />
+                <path id="curve-line" />
+                <g data-handle="start" tabindex="0" role="button" aria-label="Start handle">
+                  <circle r="12" class="handle-hit" />
+                  <circle r="5" class="handle-dot" />
+                </g>
+                <g data-handle="end" tabindex="0" role="button" aria-label="End handle">
+                  <circle r="12" class="handle-hit" />
+                  <circle r="5" class="handle-dot" />
+                </g>
+              </svg>
+              <p id="curve-help" class="mode-hint">
+                Drag the handles or use arrow keys. Time runs left to right. A steeper curve moves the camera faster.
+              </p>
+            </details>
           </details>
           <details class="inspector-section fold" id="playback-settings" open>
             <summary>Playback &amp; export</summary>
-            <label class="control-label" for="shot-duration">Duration</label>
-            <select id="shot-duration">
-              <option value="1">1 second</option>
-              <option value="3">3 seconds</option>
-              <option value="6" selected>6 seconds</option>
-              <option value="12">12 seconds</option>
-            </select>
+            <div class="range-row">
+              <label for="shot-duration">Duration</label><output for="shot-duration" id="shot-duration-value">6 s</output>
+              <input type="range" id="shot-duration" min="0.5" max="60" step="0.5" value="6" />
+            </div>
             <div class="cell-actions">
               <button class="button" id="play-shot">Play</button><button class="button primary" id="record-shot">Export movie</button>
             </div>

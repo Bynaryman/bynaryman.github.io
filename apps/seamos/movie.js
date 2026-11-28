@@ -1,3 +1,5 @@
+import { curveProgress, validCurve, speedCurveEditor } from "./speed-curve.js";
+import { movieSize } from "./export-frame.js";
 import { traceMovieFrame } from "./image-export.js";
 import { movieEncoder } from "./movie-export.js";
 import { Vector3 } from "./lib/graphics.js";
@@ -29,7 +31,7 @@ function orbitOf(key) {
 export function cameraBetween(start, end, t) {
   const a = orbitOf(start),
     b = orbitOf(end),
-    f = t * t * (3 - 2 * t);
+    f = curveProgress(t, start.curve);
   const target = new Vector3(...start.target).lerp(new Vector3(...end.target), f);
   const shortest = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw));
   const radius = a.radius * (b.radius / a.radius) ** f,
@@ -54,11 +56,15 @@ export function readShot(value = {}) {
   const effects = Array.isArray(value?.effects)
     ? ids.filter((id) => value.effects.includes(id))
     : [ids.includes(value?.preset) ? value.preset : "orbit"];
-  const keys = (Array.isArray(value?.keys) ? value.keys : [value?.start, value?.end]).filter(validKey);
+  const keys = (Array.isArray(value?.keys) ? value.keys : [value?.start, value?.end]).filter(validKey).map(({ position, target, fov, curve }) => {
+    const key = { position, target, fov };
+    if (validCurve(curve)) key.curve = [...curve];
+    return key;
+  });
   return {
     effects,
     keys,
-    duration: [1, 3, 6, 12].includes(value?.duration) ? value.duration : 6,
+    duration: Number.isFinite(value?.duration) && value.duration >= 0.5 && value.duration <= 60 ? Math.round(value.duration * 2) / 2 : 6,
     size: [360, 720, 1080].includes(value?.size) ? value.size : 720,
     fps: [12, 24, 30].includes(value?.fps) ? value.fps : 24,
     quality: ["compact", "balanced", "high"].includes(value?.quality) ? value.quality : "balanced",
@@ -67,40 +73,80 @@ export function readShot(value = {}) {
     denoise: value?.denoise !== false,
   };
 }
-function animate(duration, draw, signal) {
+function previewTimeline(duration, fps, draw, signal) {
+  const time = $("shot-time"),
+    toggle = $("pause-shot");
+  let seconds = 0,
+    lastFrame = -1,
+    start = performance.now(),
+    playing = true,
+    frame;
+  const count = Math.round(duration * fps);
+  time.max = count - 1;
+  time.value = 0;
+  toggle.textContent = "Pause";
+  function display() {
+    const i = Math.min(count - 1, Math.floor(seconds * fps + 1e-7));
+    if (i !== lastFrame) {
+      draw(i, count);
+      lastFrame = i;
+    }
+    time.value = i;
+    const label = (i / fps).toFixed(2);
+    time.setAttribute("aria-valuetext", label + " seconds");
+    $("movie-status").textContent = (playing ? "Playing" : "Paused") + " · " + label + " / " + duration + " s";
+  }
   return new Promise((resolve, reject) => {
-    let frame,
-      first,
-      last = -Infinity;
-    const cancel = () => {
+    function finish(error) {
       cancelAnimationFrame(frame);
-      reject(signal.reason);
-    };
-    signal.addEventListener("abort", cancel, { once: true });
+      time.oninput = toggle.onclick = null;
+      signal.removeEventListener("abort", cancel);
+      if (error) reject(error);
+      else resolve();
+    }
+    const cancel = () => finish(signal.reason);
     function tick(now) {
       try {
-        first ??= now;
-        const elapsed = Math.min(duration, (now - first) / 1000);
-        if (now - last >= 1000 / 24 - 1 || elapsed === duration) {
-          draw(elapsed);
-          last = now;
-        }
-        if (elapsed < duration) {
-          frame = requestAnimationFrame(tick);
-          return;
-        }
-        signal.removeEventListener("abort", cancel);
-        resolve();
+        seconds = Math.min(duration, Math.max(0, (now - start) / 1000));
+        display();
+        if (seconds >= duration) finish();
+        else frame = requestAnimationFrame(tick);
       } catch (error) {
-        signal.removeEventListener("abort", cancel);
-        reject(error);
+        finish(error);
       }
     }
+    function pause() {
+      cancelAnimationFrame(frame);
+      playing = false;
+      toggle.textContent = "Play";
+    }
+    time.oninput = () => {
+      try {
+        pause();
+        seconds = Number(time.value) / fps;
+        display();
+      } catch (error) {
+        finish(error);
+      }
+    };
+    toggle.onclick = () => {
+      if (playing) {
+        pause();
+        display();
+        return;
+      }
+      if (lastFrame === count - 1) seconds = 0;
+      playing = true;
+      toggle.textContent = "Pause";
+      start = performance.now() - seconds * 1000;
+      frame = requestAnimationFrame(tick);
+    };
+    signal.addEventListener("abort", cancel, { once: true });
     frame = requestAnimationFrame(tick);
   });
 }
 
-export function moviePanel(vp, filename, notice) {
+export function moviePanel(vp, filename, notice, selectMovieFrame) {
   const dialog = $("movie-dialog"),
     options = $("movie-options"),
     canvas = $("movie-frame"),
@@ -110,6 +156,13 @@ export function moviePanel(vp, filename, notice) {
     exporting = false,
     rendererChoice = null;
 
+  function segmentIndex() {
+    return Math.min(list.selectedIndex, keys.length - 2);
+  }
+  const showCurve = speedCurveEditor((curve) => {
+    const index = segmentIndex();
+    if (index >= 0) keys[index].curve = curve;
+  });
   function state() {
     return {
       effects: ids.filter((id) => $("shot-" + id).checked),
@@ -128,6 +181,7 @@ export function moviePanel(vp, filename, notice) {
     const useKeys = $("shot-keys").checked,
       selected = list.selectedIndex;
     $("key-controls").hidden = !useKeys;
+    showCurve(segmentIndex(), keys);
     $("key-add").disabled = !vp.layers.length;
     $("key-earlier").disabled = selected < 1;
     $("key-later").disabled = selected < 0 || selected === keys.length - 1;
@@ -145,7 +199,11 @@ export function moviePanel(vp, filename, notice) {
     hint.hidden = !hint.textContent;
   }
   function showKeys(selected) {
-    const duration = Number($("shot-duration").value);
+    const slider = $("shot-duration"),
+      duration = Number(slider.value);
+    $("shot-duration-value").value = duration + " s";
+    slider.setAttribute("aria-valuetext", duration + " seconds");
+    slider.style.setProperty("--fill", (100 * (duration - Number(slider.min))) / (Number(slider.max) - Number(slider.min)) + "%");
     list.replaceChildren(
       ...keys.map((_, i) => new Option("View " + (i + 1) + " · " + ((i * duration) / Math.max(1, keys.length - 1)).toFixed(1) + " s", i))
     );
@@ -202,9 +260,9 @@ export function moviePanel(vp, filename, notice) {
       clearTimeout(vp.traceTimer);
       $("movie-title").textContent = record ? "Rendering movie" : "Movie preview";
       $("movie-status").textContent = record ? "Preparing export…" : "Playing…";
+      $("preview-transport").hidden = record;
       dialog.showModal();
-      const h = record ? shot.size : Math.min(shot.size, 450),
-        w = Math.round((h * 16) / 9);
+      const [w, h] = movieSize(record ? shot.size : Math.min(shot.size, 450));
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext("2d", { alpha: false });
@@ -260,7 +318,7 @@ export function moviePanel(vp, filename, notice) {
       }
       const framePhase = (seconds) => scanPhase(phase, vp.scan.enabled ? vp.scan.speed : 0, seconds * 1000);
       function preview(seconds) {
-        vp.drawPreview(framePhase(seconds));
+        vp.drawPreview(framePhase(seconds), vp.camera);
         ctx.drawImage(vp.canvas, 0, 0, w, h);
       }
       if (record) {
@@ -300,12 +358,12 @@ export function moviePanel(vp, filename, notice) {
         blob = await encoder.finish();
         signal.throwIfAborted();
       } else {
-        await animate(
+        await previewTimeline(
           shot.duration,
-          (seconds) => {
-            pose(seconds / shot.duration);
-            preview(seconds);
-            $("movie-status").textContent = "Playing · " + seconds.toFixed(1) + " / " + shot.duration + " s";
+          shot.fps,
+          (i, count) => {
+            pose(i / (count - 1), i / count);
+            preview(i / shot.fps);
           },
           signal
         );
@@ -350,7 +408,7 @@ export function moviePanel(vp, filename, notice) {
     }
   }
   for (const id of ids) $("shot-" + id).onchange = sync;
-  $("shot-duration").onchange = () => showKeys(list.selectedIndex);
+  $("shot-duration").oninput = () => showKeys(list.selectedIndex);
   list.onchange = () => {
     const key = keys[list.selectedIndex];
     if (key) {
@@ -365,7 +423,7 @@ export function moviePanel(vp, filename, notice) {
     showKeys(keys.length - 1);
   };
   $("key-update").onclick = () => {
-    if (list.selectedIndex >= 0) keys[list.selectedIndex] = cameraKey(vp);
+    if (list.selectedIndex >= 0) Object.assign(keys[list.selectedIndex], cameraKey(vp));
   };
   $("key-remove").onclick = () => {
     const i = list.selectedIndex;
@@ -387,6 +445,7 @@ export function moviePanel(vp, filename, notice) {
     $("movie-renderer").value = !vp.renderer ? "trace" : rendererChoice ?? (vp.trace ? "trace" : "preview");
     exportFields();
     options.showModal();
+    selectMovieFrame();
   };
   $("movie-renderer").onchange = () => {
     rendererChoice = $("movie-renderer").value;

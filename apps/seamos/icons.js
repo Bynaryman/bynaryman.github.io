@@ -14,6 +14,7 @@ const paths = {
   hand: '<path d="M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v7c0 5-3 8-7 8-3 0-5-2-7-5l-3-5a1.5 1.5 0 0 1 2.5-1.5L7 13Z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
+  camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
   fit: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><circle cx="12" cy="12" r="2"/>',
   grid: '<path d="m3 12 9-8 9 8-9 8zm3-3 9 8m-6-11 9 8m-12 1 9-8m-6 11 9-8"/>',
   rays: '<path d="m3 20 8-8 3 2 7-11m-9 2 1-3m4 7 4-1M5 16l-2 1"/><circle cx="11" cy="12" r="2"/>',
