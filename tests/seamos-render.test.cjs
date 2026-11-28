@@ -411,6 +411,36 @@ test("each camera interval follows its saved timing curve and legacy intervals r
   assert.equal(cameraAt(shot.keys, 0.625).target[0], 1.15625);
 });
 
+test("a stationary camera can open and close the layer stack with different timing curves", async () => {
+  const { cameraAt, readShot } = await import("../apps/seamos/movie.js");
+  const camera = { target: [0, 0, 0], position: [0, 0, 4], fov: 29 };
+  const keys = [
+    { ...camera, spacing: 0 },
+    { ...camera, spacing: 100, curve: [0, 0, 1, 1] },
+    { ...camera, spacing: 20 },
+  ];
+  const shot = readShot({ keys }, 51);
+  assert.deepEqual(readShot(shot, 82).keys, keys);
+  for (const [time, spacing] of [
+    [0, 0],
+    [0.125, 15.625],
+    [0.5, 100],
+    [0.625, 80],
+    [1, 20],
+  ]) {
+    const view = cameraAt(shot.keys, time);
+    assert.equal(view.spacing, spacing);
+    assert.deepEqual(view.target, camera.target);
+    assert.equal(view.fov, camera.fov);
+  }
+  const legacy = readShot({ start: camera, end: { ...camera, spacing: 200 } }, 37);
+  assert.deepEqual(
+    legacy.keys.map((key) => key.spacing),
+    [37, 37]
+  );
+  assert.equal(cameraAt(legacy.keys, 0.5).spacing, 37);
+});
+
 test("Bryce wave phase and panorama rotation animate the CPU ray scene and loop back", async () => {
   const { waterNormal, defaultWater, sampleSky } = await import("../apps/seamos/bryce.js");
   const { Vector3 } = await import("../apps/seamos/lib/intersections.js");

@@ -334,7 +334,12 @@ export class Viewport {
     this.worker?.postMessage({ type: "colors", colors });
     this.apply();
   }
-  apply() {
+  setSpacing(spacing) {
+    if (this.spacing === spacing) return;
+    this.spacing = spacing;
+    if (!(this.cut.enabled && this.skyWiring)) this.positionLayers();
+  }
+  positionLayers() {
     const trueScale = this.cut.enabled && this.skyWiring && this.cut.trueScale;
     const verticalScale = trueScale ? this.worldPerMicron : 0.48;
     this.controls.minDistance = trueScale ? Math.min(0.4, 0.3 * verticalScale) : 0.4;
@@ -351,14 +356,20 @@ export class Viewport {
       }
     }
     for (const [i, layer] of this.layers.entries()) {
+      const mesh = this.meshes[i];
+      mesh.position.y = layer.y;
+      mesh.scale.y = layer.thickness;
+      mesh.material.thickness = layer.thickness * 1.2;
+    }
+    this.applyVisibility();
+  }
+  apply() {
+    for (const [i, layer] of this.layers.entries()) {
       const mesh = this.meshes[i],
         m = mesh.material,
         s = layer.style;
-      mesh.visible = layer.visible && layer.thickness > 0 && !(this.cut.enabled && this.cut.position === 0);
       m.clippingPlanes = this.cut.enabled ? this.clipPlanes : null;
       m.clipShadows = this.cut.enabled;
-      mesh.position.y = layer.y;
-      mesh.scale.y = layer.thickness;
       const glass = s.type === "glass";
       m.color.set(this.vertexColors.length ? "#ffffff" : s.color);
       m.roughness = Math.max(0.025, s.roughness);
@@ -366,7 +377,6 @@ export class Viewport {
       m.metalness = metalSurface(s.type) ? s.metalness : 0;
       m.transmission = glass ? 0.9 : 0;
       m.ior = s.ior;
-      m.thickness = layer.thickness * 1.2;
       m.clearcoat = glass ? 1 : metalSurface(s.type) ? 0.28 : 0;
       m.clearcoatRoughness = m.roughness;
       m.envMapIntensity = glass ? 1.15 : 1;
@@ -374,9 +384,8 @@ export class Viewport {
       for (const child of mesh.children) child.castShadow = !glass;
       m.needsUpdate = true;
     }
-    this.syncSection();
     if (this.renderer) this.renderer.toneMappingExposure = this.exposure;
-    this.update();
+    this.positionLayers();
   }
   setCut(cut, trackFace = false) {
     const previous = this.section,
