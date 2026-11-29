@@ -1,8 +1,9 @@
+import { defaultHeatmap, heatmapBytes } from "./heatmap.js";
 import { shapeGLSL } from "./shape-effects.js";
 import { imageEffects } from "./surface-effects.js";
 // Differences between neighboring pixels reveal mask boundaries at a fixed
 // screen-space cost. Work on the displayed colors, including glass and ocean.
-import { WebGLRenderTarget, Scene, PlaneGeometry, Mesh, ShaderMaterial, Vector2, Vector3, Color, DoubleSide } from "./lib/graphics.js";
+import { Texture, WebGLRenderTarget, Scene, PlaneGeometry, Mesh, ShaderMaterial, Vector2, Vector3, Color, DoubleSide } from "./lib/graphics.js";
 
 export class PreviewEffect {
   constructor() {
@@ -53,6 +54,7 @@ export class PreviewEffect {
         frame: { value: this.target.texture },
         stepUV: { value: new Vector2() },
         style: { value: 0 },
+        ramp: { value: null },
         heights: { value: this.heightTarget.texture },
         scanning: { value: false },
         center: { value: 0 },
@@ -62,7 +64,7 @@ export class PreviewEffect {
       vertexShader: "varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: `
         varying vec2 coord; uniform sampler2D frame; uniform vec2 stepUV; uniform int style; uniform bool scanning;
-        uniform sampler2D heights; uniform float center; uniform vec3 band,trail;
+        uniform sampler2D heights,ramp; uniform float center; uniform vec3 band,trail;
         ${shapeGLSL}
         void main(){
           vec3 rgb;
@@ -93,8 +95,8 @@ export class PreviewEffect {
               float contour=clamp((h-neighbor)*6.5,0.,1.)*(neighbor==0.?.95:.72);
               rgb=mix(fill,vec3(156,235,255),max(edge*(h==0.?.26:.34),contour))/255.;
             }else{
-              vec3 ramp[7]=vec3[7](vec3(32,83,106),vec3(46,129,134),vec3(92,160,134),vec3(169,184,137),vec3(217,192,139),vec3(229,168,120),vec3(237,215,183));
-              rgb=(h>0.?ramp[int(floor(h*255.*7./256.))]*(.67+.33*light)*(1.-.35*boundary):vec3(15,21,27)+26.*light)/255.;
+              vec3 tint=texelFetch(ramp,ivec2(int(floor(h*255.+.5)),0),0).rgb;
+              rgb=h>0.?tint*(.88+.12*light)*(1.-.18*boundary):(vec3(15,21,27)+26.*light)/255.;
             }
           }
           }
@@ -159,8 +161,19 @@ export class PreviewEffect {
       world.overrideMaterial = override;
     }
   }
-  draw(renderer, camera, effect, scan, phase) {
+  draw(renderer, camera, effect, scan, phase, heatmap = defaultHeatmap) {
     const u = this.material.uniforms;
+    if (effect === "topography" && this.heatmap !== heatmap) {
+      u.ramp.value?.dispose();
+      const pixels = heatmapBytes(heatmap);
+      const texture = new Texture(new ImageData(new Uint8ClampedArray(pixels.buffer), 256, 1));
+      texture.generateMipmaps = false;
+      // Keep the texture complete with a non-mipmapped minification filter.
+      texture.minFilter = texture.magFilter;
+      texture.needsUpdate = true;
+      u.ramp.value = texture;
+      this.heatmap = heatmap;
+    }
     u.style.value = imageEffects.indexOf(effect);
     u.scanning.value = scan.enabled;
     u.center.value = phase * 1.32 - 0.09;

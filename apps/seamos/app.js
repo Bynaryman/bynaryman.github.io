@@ -1,3 +1,6 @@
+import { profileControls } from "./profile-controls.js";
+import { readProfile } from "./extrusion-profile.js";
+import { readHeatmap } from "./heatmap.js";
 import { shapeEffect } from "./shape-effects.js";
 import { surfacePresets, surfaceStyle } from "./ground-surfaces.js";
 import { presetGallery } from "./preset-gallery.js";
@@ -40,6 +43,7 @@ const vp = new Viewport($("scene"), $("traced"), (message, failed) => {
     showMode();
   }
 });
+const syncProfiles = profileControls(vp, showRange);
 const frameGuide = exportFrameGuide(vp, () => imageDimensions($("export-dialog").open ? $("export-renderer").value === "trace" : !!vp.trace));
 const movie = moviePanel(vp, {
   filename: () => currentFile?.name.replace(/\.[^.]+$/, "") || "layout",
@@ -89,6 +93,7 @@ function showRange(id, text) {
   $(id + "-value").textContent = text;
 }
 function updateSceneInputs() {
+  syncProfiles();
   const shape = shapeEffect(vp.effect);
   const hint = $("effect-hint");
   hint.hidden = vp.effect === "off";
@@ -350,7 +355,8 @@ function install(mesh, file, cellChange) {
   if ([...$("cell").options].some((o) => o.value === currentCell)) $("cell").value = currentCell;
   $("scene-name").textContent = file.sample && mesh.name === "PRISM_CORE" ? "Prism core" : mesh.name;
   $("filename").textContent = file.name;
-  $("file-type").textContent = mesh.format;
+  $("file-type").textContent = file.sample ? mesh.format + " demo" : mesh.format;
+  $("filename").title = file.sample ? "Prism Core is a synthetic eight-layer example with logic rows, memory banks and I/O pads." : file.name;
   $("layer-count").textContent = String(layers.length);
   $("stats").textContent = fmt.format(layers.length) + " layers · " + fmt.format(layers.reduce((sum, l) => sum + l.count, 0)) + " polygons";
   $("dimensions").textContent = fmt.format(mesh.width) + " × " + fmt.format(mesh.height) + " µm";
@@ -858,6 +864,8 @@ function captureAppearance() {
     palette: { ...paletteOffsets },
     exposure: vp.exposure,
     effect: vp.effect,
+    profile: { ...vp.profile },
+    heatmap: vp.heatmap,
     cut: { ...vp.cut },
     finish: { ...vp.finish },
     scan: { ...vp.scan, phase: vp.scanPosition() },
@@ -925,7 +933,8 @@ function applyAppearance(s) {
   const { phase, ...scan } = s.scan;
   vp.setScan(scan, phase);
   vp.setGround(s.grid, s.surfaces);
-  vp.setDisplay(s.exposure, vp.denoise, s.effect);
+  vp.setProfile(s.profile);
+  vp.setDisplay(s.exposure, vp.denoise, s.effect, s.heatmap);
 }
 function showAppearance(s) {
   environment.cancel();
@@ -1075,6 +1084,11 @@ async function openInitial() {
     if (!state && surfacePresets.some((p) => p.id === surface)) {
       vp.setGround({ ...vp.grids, [env]: true }, { ...vp.surfaces, [env]: surfaceStyle(surface) });
       environment.show();
+    }
+    if (!state) {
+      vp.setProfile(readProfile({ kind: url.searchParams.get("profile") }));
+      vp.setDisplay(vp.exposure, vp.denoise, vp.effect, readHeatmap(url.searchParams.get("heatmap")));
+      syncProfiles();
     }
     const effect = url.searchParams.get("effect");
     if (!state && imageEffects.includes(effect)) {

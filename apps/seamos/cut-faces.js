@@ -3,7 +3,7 @@
 const footprints = new WeakMap();
 function footprint(part) {
   let cached = footprints.get(part);
-  if (cached) return cached;
+  if (cached?.source === part.positions) return cached;
   const p = part.positions,
     rings = [];
   let x0 = Infinity,
@@ -25,14 +25,30 @@ function footprint(part) {
       back = Math.min(back, p[3 * i + 2]);
       front = Math.max(front, p[3 * i + 2]);
     }
-    rings.push({ start, n, levels: (end - start) / n, left, right, back, front });
+    rings.push({ start, end, n, levels: (end - start) / n, left, right, back, front });
     x0 = Math.min(x0, left);
     x1 = Math.max(x1, right);
     z0 = Math.min(z0, back);
     z1 = Math.max(z1, front);
     start = end;
   }
-  cached = { rings, left: x0, right: x1, back: z0, front: z1 };
+  if (part.profiled) {
+    // A sloped roof intersects the section at varying heights. Record the
+    // upward facets per polygon once, including the sides of a tapered solid.
+    const owners = new Uint32Array(p.length / 3);
+    for (const [j, r] of rings.entries()) {
+      owners.fill(j, r.start, r.end);
+      r.roof = [];
+    }
+    for (let j = 0; j < part.indices.length; j += 3) {
+      const a = 3 * part.indices[j],
+        b = 3 * part.indices[j + 1],
+        c = 3 * part.indices[j + 2];
+      const up = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]);
+      if (up > 0) rings[owners[a / 3]].roof.push(a, b, c);
+    }
+  }
+  cached = { source: p, rings, left: x0, right: x1, back: z0, front: z1 };
   footprints.set(part, cached);
   return cached;
 }
@@ -101,6 +117,35 @@ export function cutFaces(layer, section, colors) {
           if (axis === 0) positions.push(plane, h, u);
           else positions.push(u, h, plane);
           if (bytes) tints.push(bytes[ci], bytes[ci + 1], bytes[ci + 2]);
+        }
+        if (ring.roof) {
+          // The solid fills the vertical interval beneath each upward face.
+          for (let t = 0; t < ring.roof.length; t += 3) {
+            let first;
+            for (let k = 0; k < 3; k++) {
+              const i = ring.roof[t + k],
+                j = ring.roof[t + ((k + 1) % 3)];
+              const from = nx * p[i] + nz * p[i + 2] - offset,
+                to = nx * p[j] + nz * p[j + 2] - offset;
+              if (from > 0 === to > 0) continue;
+              const f = from / (from - to),
+                px = p[i] + f * (p[j] - p[i]),
+                pz = p[i + 2] + f * (p[j + 2] - p[i + 2]);
+              const h = p[i + 1] + f * (p[j + 1] - p[i + 1]),
+                u = axis === 0 ? b * px + d * pz + z : a * px + c * pz + x;
+              if (!first) {
+                first = [u, h];
+                continue;
+              }
+              vertex(first[0], 0);
+              vertex(u, 0);
+              vertex(u, h);
+              vertex(first[0], 0);
+              vertex(u, h);
+              vertex(first[0], first[1]);
+            }
+          }
+          continue;
         }
         function intervals(level, t) {
           const cuts = [];

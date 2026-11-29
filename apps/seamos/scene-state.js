@@ -1,3 +1,5 @@
+import { readProfile, defaultProfile } from "./extrusion-profile.js";
+import { readHeatmap } from "./heatmap.js";
 import { readSurfaces, defaultSurface, surfaceDefinition } from "./ground-surfaces.js";
 import { readGrid } from "./ground-grid.js";
 // The visual part of a shared view and of every movie keyframe uses the same
@@ -61,6 +63,8 @@ export function readAppearance(value, base) {
     ),
     exposure: number(value.exposure, 0.35, 2, base.exposure),
     effect: oneOf(value.effect, imageEffects, base.effect),
+    profile: readProfile(value.profile),
+    heatmap: readHeatmap(value.heatmap),
     grid: readGrid(value.grid, base.grid),
     surfaces: readSurfaces(value.surfaces),
     cut: {
@@ -130,6 +134,9 @@ export function appearanceBetween(a, b, f, seconds = 0) {
     (from.base !== to.base || from.ink !== to.ink)
   )
     surfaces[env] = { preset: from.preset, base: color(from.base, to.base, f), ink: color(from.ink, to.ink, f) };
+  const pa = a.profile ?? defaultProfile,
+    pb = b.profile ?? defaultProfile;
+  const profile = pa.kind === pb.kind ? { kind: pa.kind, amount: mix(pa.amount, pb.amount, f) } : pa;
   const scanDelta = b.scan.phase - a.scan.phase;
   let phase = mix(a.scan.phase, b.scan.phase, f);
   if (a.scan.enabled && seconds > 0 && (a.scan.speed || b.scan.speed)) {
@@ -140,6 +147,7 @@ export function appearanceBetween(a, b, f, seconds = 0) {
   }
   return {
     ...a,
+    profile,
     surfaces,
     palette,
     exposure: mix(a.exposure, b.exposure, f),

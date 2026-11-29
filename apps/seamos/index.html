@@ -160,7 +160,7 @@
             <div class="scene-heading">
               <div class="overline"><i data-icon="viewport"></i> Viewport</div>
               <h1 id="scene-name">Prism core</h1>
-              <div class="file-meta"><span id="file-type">GDSII</span><span id="filename">prism_core.gds</span></div>
+              <div class="file-meta"><span id="file-type">GDSII demo</span><span id="filename">prism_core.gds</span></div>
             </div>
             <div class="viewport-actions">
               <button id="gallery-toggle" class="shuffle" aria-expanded="true" aria-controls="preset-library">
@@ -552,6 +552,17 @@
             <button class="shuffle" id="focus-via" hidden>Focus a via</button>
             <p class="mode-hint" id="cut-hint"></p>
           </div>
+          <label class="control-label" for="extrusion-profile">Extrusion profile</label>
+          <select id="extrusion-profile" aria-describedby="profile-note">
+            <option value="original">Original</option>
+            <option value="taper">Tapered walls</option>
+            <option value="rake">Raked tops</option>
+          </select>
+          <div class="range-row" id="profile-strength-row" hidden>
+            <label for="profile-strength">Strength</label><output id="profile-strength-value" for="profile-strength">75%</output>
+            <input id="profile-strength" type="range" min="0" max="100" value="75" />
+          </div>
+          <p class="mode-hint" id="profile-note" hidden></p>
           <label class="control-label" for="effect">View effect</label>
           <select id="effect" aria-describedby="effect-hint">
             <option value="off">None</option>
@@ -568,6 +579,16 @@
               <option value="topography">Layer topography</option>
             </optgroup>
           </select>
+          <div id="heatmap-controls" hidden>
+            <label class="control-label" for="heatmap">Height palette</label>
+            <div class="lab-picker">
+              <select id="heatmap"></select>
+              <button id="shuffle-heatmap" class="shuffle" title="Generate a new height palette"><i data-icon="dice"></i>Shuffle</button>
+            </div>
+            <div class="heatmap-scale">
+              <span>Low</span><canvas id="heatmap-key" width="255" height="1" aria-label="Height gradient from low to high"></canvas><span>High</span>
+            </div>
+          </div>
           <p class="mode-hint" id="effect-hint" hidden></p>
           <div class="variation lighting-toggle">
             <label><input id="film-enabled" type="checkbox" /> Iridescent metal</label>

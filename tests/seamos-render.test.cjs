@@ -87,6 +87,57 @@ test("ink and blueprint highlight a color boundary without changing the source f
   assert.equal(styleFrame(raw, 5, 1, "off"), raw);
 });
 
+test("topography gradients increase in luminance at every height and reproduce generated palettes", async () => {
+  const { heatmaps, heatmapBytes, readHeatmap, randomHeatmap } = await import("../apps/seamos/heatmap.js");
+  const random = randomHeatmap();
+  assert.match(random, /^random-[0-9a-f]{8}$/);
+  assert.equal(readHeatmap("constructor"), "terrain");
+  for (const id of [...Object.keys(heatmaps), random, "random-00000000", "random-ffffffff"]) {
+    const data = heatmapBytes(id);
+    let previous = -1;
+    for (let h = 1; h <= 255; h++) {
+      const y = [0.2126, 0.7152, 0.0722].reduce((sum, w, k) => {
+        const v = data[4 * h + k] / 255;
+        return sum + w * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      }, 0);
+      assert.ok(y > previous, id + " at height " + h);
+      previous = y;
+    }
+  }
+  const a = heatmapBytes(random);
+  assert.notDeepEqual(a, heatmapBytes(randomHeatmap(random)));
+  assert.deepEqual(heatmapBytes(random), a);
+});
+
+test("extrusion profiles move actual top vertices, preserve bases and generate matching sloped cut faces", async () => {
+  const { profilePositions } = await import("../apps/seamos/extrusion-profile.js");
+  const { cutFaces } = await import("../apps/seamos/cut-faces.js");
+  const ring = [
+    [-2, -1],
+    [2, -1],
+    [2, 1],
+    [-2, 1],
+  ];
+  const source = Float32Array.from([0, 1].flatMap((y) => ring.flatMap(([x, z]) => [x, y, z])));
+  const spans = new Uint32Array([8, 0, 0]);
+  const taper = profilePositions(source, spans, { kind: "taper", amount: 1 });
+  assert.deepEqual(taper.subarray(0, 12), source.subarray(0, 12));
+  assert.ok(taper[12] > -1 && taper[14] > -0.5);
+  const positions = profilePositions(source, spans, { kind: "rake", amount: 1 });
+  assert.ok(Math.abs(positions[13] - 0.16) < 0.00001);
+  assert.equal(positions[19], 1);
+  assert.equal(source[13], 1);
+  assert.equal(profilePositions(source, spans, { kind: "rake", amount: 0 }), source);
+  const layer = { spans, positions, indices: [4, 6, 5, 4, 7, 6], profiled: true };
+  const cap = cutFaces(layer, { axis: 0, cutAt: 0 });
+  assert.ok(cap.positions.length);
+  for (let k = 0; k < cap.positions.length; k += 3) {
+    const [x, h, z] = cap.positions.subarray(k, k + 3);
+    assert.equal(x, 0);
+    if (h > 0) assert.ok(Math.abs(h - (0.58 + 0.42 * z)) < 0.000001);
+  }
+});
+
 test("shape views distinguish coplanar creases and tile their cavity shading and hatching without seams", async () => {
   const { drawShape, shapeReach } = await import("../apps/seamos/shape-effects.js");
   const { imageTiles } = await import("../apps/seamos/image-export.js");
@@ -543,6 +594,8 @@ test("scene keys share complete visual states and sample continuous and stepped 
     view: "front",
     exposure: 0.5,
     effect: "off",
+    profile: { kind: "original", amount: 0.75 },
+    heatmap: "terrain",
     grid: { studio: true, ocean: false, cube: false, none: false },
     surfaces: {},
     layers: [
