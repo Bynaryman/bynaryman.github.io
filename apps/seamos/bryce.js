@@ -1,3 +1,5 @@
+import { addNightLight } from "./night-sky.js";
+
 // World-space units and directions shared by the raster and CPU renderers.
 export const waterLevel = -0.045;
 // The first four skies retain the original photographic panoramas. All skies
@@ -155,9 +157,11 @@ const linear = Float32Array.from({ length: 256 }, (_, i) => {
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 });
 // Equirectangular, bilinear sky sampling, with a wrapped longitude and clamped poles.
-export function sampleSky({ width, height, pixels }, d, skyTurn = 0) {
-  const x = (Math.atan2(d.z, d.x) / (2 * Math.PI) + 0.5 + skyTurn) * width - 0.5;
-  const y = Math.max(0, Math.min(height - 1, (0.5 - Math.asin(Math.min(1, Math.max(-1, d.y))) / Math.PI) * height - 0.5));
+export function sampleSky({ width, height, pixels, night }, d, skyTurn = 0, pixel = 0.001) {
+  const u = Math.atan2(d.z, d.x) / (2 * Math.PI) + 0.5 + skyTurn;
+  const lat = Math.asin(Math.min(1, Math.max(-1, d.y)));
+  const x = u * width - 0.5;
+  const y = Math.max(0, Math.min(height - 1, (0.5 - lat / Math.PI) * height - 0.5));
   const ix = Math.floor(x),
     iy = Math.floor(y),
     fx = x - ix,
@@ -169,9 +173,12 @@ export function sampleSky({ width, height, pixels }, d, skyTurn = 0) {
     b = (iy * width + x1) * 4,
     c = (y1 * width + x0) * 4,
     e = (y1 * width + x1) * 4;
-  return [0, 1, 2].map(
+  const rgb = [0, 1, 2].map(
     (k) =>
       (1 - fy) * ((1 - fx) * linear[pixels[a + k]] + fx * linear[pixels[b + k]]) +
       fy * ((1 - fx) * linear[pixels[c + k]] + fx * linear[pixels[e + k]])
   );
+  if (!night) return rgb;
+  const transmission = ((1 - fy) * ((1 - fx) * pixels[a + 3] + fx * pixels[b + 3]) + fy * ((1 - fx) * pixels[c + 3] + fx * pixels[e + 3])) / 255;
+  return addNightLight(rgb, night, u, lat, pixel, transmission);
 }

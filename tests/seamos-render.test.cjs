@@ -556,6 +556,39 @@ test("sky and water recipes reproduce a shuffled look from a shared view", async
   assert.notDeepEqual(water, waterPreset(water.name));
 });
 
+test("night-sky details keep their angular positions and respect density, pixel size and cloud cover", async () => {
+  const { nightCatalog, addNightLight } = await import("../apps/seamos/night-sky.js");
+  const { paintSky } = await import("../apps/seamos/sky-worker.js");
+  const lab = { seed: 417, night: 1, stars: 1, moon: false, elevation: 15, low: 0, high: 0, haze: 0 };
+  const catalog = nightCatalog(lab);
+  assert.deepEqual(catalog.data, nightCatalog({ ...lab, stars: 0.5 }).data);
+  assert.equal(nightCatalog({ ...lab, night: 0 }), null);
+  assert.deepEqual(paintSky(lab, 96, 48), paintSky({ ...lab, stars: 0 }, 96, 48));
+  const row = 18,
+    cols = Math.round(192 * Math.cos(((row + 0.5) * Math.PI) / 96));
+  let col = 0;
+  while (col < cols && catalog.data[(row * catalog.width + col) * 4 + 2] > 20) col++;
+  assert.ok(col < cols);
+  const i = (row * catalog.width + col) * 4;
+  const u = (col + 0.12 + (0.76 * catalog.data[i]) / 255) / cols,
+    lat = ((row + 0.12 + (0.76 * catalog.data[i + 1]) / 255) * Math.PI) / 96;
+  const light = (c, longitude, latitude, pixel, cover = 1) => addNightLight([0, 0, 0], c, longitude, latitude, pixel, cover)[0];
+  const peak = light(catalog, u, lat, 0.0003);
+  assert.ok(peak > 0.35 && light(catalog, u, lat, 0.003) < peak);
+  assert.ok(Math.abs(light(catalog, u + 1, lat, 0.0003) - peak) < 1e-9);
+  assert.ok(light(catalog, u, lat + 0.003, 0.0003) < peak * 0.001);
+  assert.equal(light(catalog, u, lat, 0.0003, 0), 0);
+  assert.equal(light(catalog, u, -lat, 0.0003), 0);
+  const lunar = nightCatalog({ ...lab, stars: 0, moon: true }, new Uint8Array(256 * 256 * 4).fill(180));
+  const elev = (lab.elevation * Math.PI) / 180,
+    moon = light(lunar, 0.179, elev, 0.001);
+  assert.ok(moon > 0.9);
+  assert.equal(light(lunar, u, lat, 0.001), 0);
+  assert.equal(light(lunar, 0.179, elev + 0.02, 0.001), 0);
+  assert.ok(Math.abs(light(lunar, 0.179, elev, 0.001, 0.3) - moon * 0.3) < 1e-9);
+  assert.equal(light(lunar, 0.179, elev, 0.003), moon);
+});
+
 test("cube frame encloses the chip and drafting paper lines align across export tiles", async () => {
   const { frameBars, enclosureBounds } = await import("../apps/seamos/enclosure.js");
   const { styleFrame } = await import("../apps/seamos/postprocess.js");

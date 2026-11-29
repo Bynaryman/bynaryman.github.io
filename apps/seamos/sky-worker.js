@@ -1,3 +1,6 @@
+import { nightCatalog } from "./night-sky.js";
+import { sampleSky } from "./bryce.js";
+
 // Sample a seeded atmosphere on the sphere. Projecting the clouds onto two
 // horizontal decks makes their scale diminish towards the ocean horizon.
 const clamp = (v) => Math.max(0, Math.min(1, v));
@@ -55,19 +58,9 @@ export function paintSky(lab, width = 1024, height = 512) {
       r = lerp(r, 8 + 37 * horizon, night);
       g = lerp(g, 13 + 39 * horizon, night);
       b = lerp(b, 34 + 45 * horizon, night);
+      let transmission = 0;
       if (dy > 0) {
-        const star = hash(x, y, seed + 41);
-        if (star > 1 - 0.006 * lab.stars) {
-          const brightness = night * (1 - horizon * 0.8) * (65 + 175 * hash(y, x, seed));
-          r += brightness;
-          g += brightness;
-          b += brightness;
-        }
-        let lamp = (1 - night) * (75 * Math.exp(-(1 - dot) * 150) + 160 * disc);
-        if (lab.moon) {
-          const moon = clamp((dot - 0.99945) * 18000);
-          lamp += night * (moon * (164 + 53 * noise(dx * 830, dz * 830, seed)) + 28 * Math.exp(-(1 - dot) * 110));
-        }
+        const lamp = (1 - night) * (75 * Math.exp(-(1 - dot) * 150) + 160 * disc) + (lab.moon ? night * 13 * Math.exp(-(1 - dot) * 380) : 0);
         r += lamp;
         g += lamp;
         b += lamp * (0.74 + night * 0.26);
@@ -78,6 +71,7 @@ export function paintSky(lab, width = 1024, height = 512) {
           : 0;
         const density = lab.low ? cloud(px * 1.8, pz * 1.8, seed) : 0;
         const bank = clamp((density - 0.79 + lab.low * 0.55) * 6) * clamp(h * 15);
+        transmission = (1 - veil * 0.66) * (1 - bank) * (1 - lab.haze * horizon * 0.55);
         const shade = bank ? clamp((density - cloud(px * 1.8 - 0.16, pz * 1.8 + 0.11, seed)) * 4 + 0.52) : 0;
         const cr = lerp(168 + 83 * shade + 18 * warm, 22 + 39 * shade, night);
         const cg = lerp(172 + 78 * shade - 35 * warm, 29 + 40 * shade, night);
@@ -90,15 +84,48 @@ export function paintSky(lab, width = 1024, height = 512) {
       data[i] = r;
       data[i + 1] = g;
       data[i + 2] = b;
-      data[i + 3] = 255;
+      data[i + 3] = 255 * transmission;
     }
   }
   return data;
 }
+// Three.js prefilters an equirectangular texture for reflections on the chip.
+// The directly visible sky and the ocean use the angular catalog at output resolution.
+function reflectionPanorama(sky) {
+  const width = 768,
+    height = width / 2;
+  const data = new Uint8ClampedArray(4 * width * height);
+  const pixel = Math.PI / height;
+  const direction = { x: 0, y: 0, z: 0 };
+  for (let y = 0; y < height; y++) {
+    const lat = (0.5 - (y + 0.5) / height) * Math.PI;
+    direction.y = Math.sin(lat);
+    const c = Math.cos(lat);
+    for (let x = 0; x < width; x++) {
+      const lon = ((x + 0.5) / width - 0.5) * 2 * Math.PI;
+      direction.x = c * Math.cos(lon);
+      direction.z = c * Math.sin(lon);
+      const color = sampleSky(sky, direction, 0, pixel),
+        i = 4 * (y * width + x);
+      for (let k = 0; k < 3; k++) {
+        const v = color[k];
+        data[i + k] = 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+      }
+      data[i + 3] = 255;
+    }
+  }
+  return new ImageData(data, width, height);
+}
+
 if (typeof self !== "undefined" && typeof document === "undefined")
-  self.onmessage = ({ data: lab }) => {
-    const width = lab.night > 0.25 ? 2048 : 1536,
+  self.onmessage = ({ data: { lab, moon } }) => {
+    const width = 1536,
       height = width / 2,
       pixels = paintSky(lab, width, height);
-    self.postMessage({ pixels, width, height }, [pixels.buffer]);
+    const night = nightCatalog(lab, moon);
+    const sky = { pixels, width, height, night };
+    const lighting = night ? reflectionPanorama(sky) : null;
+    const transfer = [pixels.buffer];
+    if (night) transfer.push(night.data.buffer, lighting.data.buffer);
+    self.postMessage({ ...sky, lighting }, transfer);
   };

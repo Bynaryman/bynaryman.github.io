@@ -1,4 +1,5 @@
 import { surfaceSize } from "./ground-surfaces.js";
+import { nightGLSL } from "./night-sky.js";
 import { gridGLSL } from "./ground-grid.js";
 import { cubeFinishes } from "./enclosure.js";
 import { silicaIOR } from "./cutaway.js";
@@ -14,7 +15,7 @@ void main() {
   gl_Position=vec4(xy*2.0-1.0,0,1);
 }`;
 const sleep = () => new Promise((resolve) => setTimeout(resolve, 0));
-const samplers = ["nodes", "primitives", "vertices", "instances", "tints", "materials", "panorama", "previous", "surfaceMask"];
+const samplers = ["nodes", "primitives", "vertices", "instances", "tints", "materials", "panorama", "previous", "surfaceMask", "nightMap"];
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
@@ -48,7 +49,7 @@ export class GpuTracer {
     this.program = gl.createProgram();
     const shaders = [
       compile(gl, gl.VERTEX_SHADER, vertexShader),
-      compile(gl, gl.FRAGMENT_SHADER, source.replace("#include <ground_grid>", gridGLSL)),
+      compile(gl, gl.FRAGMENT_SHADER, source.replace("#include <ground_grid>", gridGLSL).replace("#include <night_sky>", nightGLSL)),
     ];
     for (const shader of shaders) gl.attachShader(this.program, shader);
     gl.linkProgram(this.program);
@@ -92,6 +93,7 @@ export class GpuTracer {
       "sunlight",
       "waterColor",
       "skyTurn",
+      "nightSettings",
       "waveTime",
       "bands[0]",
     ])
@@ -108,6 +110,7 @@ export class GpuTracer {
     this.materials = atlas(3 * trees.length, this.limit);
     this.upload("tints", { width: 1, height: 1, data: new Uint8Array(4) });
     this.upload("panorama", { width: 1, height: 1, data: new Uint8Array(4) }, true);
+    this.upload("nightMap", { width: 1, height: 1, data: new Uint8Array(4) });
     this.upload("surfaceMask", { width: 1, height: 1, data: new Uint8Array(4) });
     this.framebuffer = gl.createFramebuffer();
     this.targets = [gl.createTexture(), gl.createTexture()];
@@ -138,8 +141,10 @@ export class GpuTracer {
       bytes ? gl.UNSIGNED_BYTE : gl.FLOAT,
       data
     );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sky || name === "surfaceMask" ? gl.LINEAR : gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, sky || name === "surfaceMask" ? gl.LINEAR : gl.NEAREST);
+    const filter = sky || name === "surfaceMask" || name === "nightMap" ? gl.LINEAR : gl.NEAREST;
+    if (name === "nightMap") gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, name === "nightMap" ? gl.LINEAR_MIPMAP_LINEAR : filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, sky ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
@@ -173,6 +178,8 @@ export class GpuTracer {
     this.lastColors = colors;
     if (scene.ocean && sky !== this.lastSky) {
       this.upload("panorama", { ...sky, data: sky.pixels }, true);
+      if (sky.night) this.upload("nightMap", sky.night);
+      gl.uniform3fv(u.nightSettings, sky.night?.settings ?? [0, 0, -1]);
       this.lastSky = sky;
     }
     this.tile = scene.tile;
