@@ -1,4 +1,5 @@
-import { gridBand, gridLift, gridColors } from "./ground-grid.js";
+import { sampleSurface, surfaceSize, defaultSurface, surfaceDefinition } from "./ground-surfaces.js";
+import { gridBand, gridLift } from "./ground-grid.js";
 import { cubeFinishes, frameBars, caustic } from "./enclosure.js";
 import { boxHit, silicaIOR } from "./cutaway.js";
 import { coated, metalSurface, heightByte, defaultFinish } from "./surface-effects.js";
@@ -102,7 +103,10 @@ function nearest(origin, dir, scene, shadow = false, distanceLimit = Infinity) {
   if (!shadow && scene.grid && dir.y < 0) {
     const t = (waterLevel + gridLift - origin.y) / dir.y;
     if (t > epsilon && t < best) {
-      const band = gridBand(origin.x + t * dir.x, origin.z + t * dir.z);
+      const x = origin.x + t * dir.x,
+        z = origin.z + t * dir.z;
+      if (scene.boardMask && Math.abs(x) <= surfaceSize[0] / 2 && Math.abs(z) <= surfaceSize[1] / 2) return { board: true, distance: t };
+      const band = scene.boardMask ? 0 : gridBand(x, z);
       if (band) return { gridBand: band, distance: t };
     }
   }
@@ -125,8 +129,14 @@ function studio(d, scene) {
 function trace(origin, dir, scene, depth, heights, pixel) {
   const hit = nearest(origin, dir, scene);
   if (!hit) return scene.ocean ? sampleSky(panorama, dir, scene.skyTurn) : studio(dir, scene);
-  if (hit.gridBand) return gridColors[hit.gridBand - 1];
+  if (hit.gridBand) return hit.gridBand === 2 ? scene.groundInk : scene.groundBase;
   const point = origin.clone().addScaledVector(dir, hit.distance);
+  if (hit.board) {
+    const c = sampleSurface(scene.boardMask, point.x, point.z, scene.groundBase, scene.groundInk);
+    point.y += epsilon * 3;
+    const shade = nearest(point, scene.light, scene, true) ? 0.65 : 1;
+    return c.map((v) => v * shade);
+  }
   if (heights && hit.layer) heights[pixel] = heightByte(point.y, scene.range || [0, 1]);
   const limit = (scene.samples >= 256 ? 10 : maxBounces) + (scene.section?.oxide ? 2 : 0) + (scene.cube ? 2 : 0);
   if (hit.cube && scene.cube.finish === "wire") {
@@ -329,9 +339,16 @@ async function render(scene) {
     present();
   }
 }
+const surfaceMasks = new Map();
 async function traceScene(scene) {
   const active = () => current === scene.revision;
   if (!active()) return;
+  const style = scene.surface ?? defaultSurface,
+    pattern = surfaceDefinition(style.preset).pattern;
+  scene.boardMask = scene.grid && pattern !== "grid" ? surfaceMasks.get(pattern) : null;
+  if (scene.grid && pattern !== "grid" && !scene.boardMask) throw new Error("Ground surface artwork is missing.");
+  scene.groundBase = new Color(style.base).toArray();
+  scene.groundInk = new Color(style.ink).toArray();
   if (scene.device !== "cpu" && !gpuFailure) {
     try {
       gpu ??= await GpuTracer.create(trees);
@@ -371,6 +388,10 @@ async function traceScene(scene) {
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (data.type === "surface-mask") {
+      surfaceMasks.set(data.pattern, data.mask);
+      return;
+    }
     if (data.type === "panorama") {
       panorama = data.sky;
       return;

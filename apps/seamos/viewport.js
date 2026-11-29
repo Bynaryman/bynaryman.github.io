@@ -11,42 +11,10 @@ import { PreviewEffect } from "./frame-effects.js";
 
 import { loadPanorama, OceanPreview } from "./ocean-preview.js";
 import { defaultSky, defaultWater, sunDirection, skyKey, waterLevel } from "./bryce.js";
-import { defaultGrid, gridExtent, gridLift, majorInterval, gridHalfWidths, gridColors } from "./ground-grid.js";
-
-function groundGridMesh() {
-  const positions = [],
-    colors = [];
-  function strip(x0, z0, x1, z1, color) {
-    positions.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x0, 0, z1, x1, 0, z1, x1, 0, z0);
-    for (let i = 0; i < 6; i++) colors.push(...color);
-  }
-  // Draw the heavier five-unit lines last at intersections.
-  for (const major of [false, true]) {
-    const band = Number(major),
-      w = gridHalfWidths[band];
-    for (let i = -gridExtent; i <= gridExtent; i++) {
-      if ((i % majorInterval === 0) !== major) continue;
-      const lo = Math.max(-gridExtent, i - w),
-        hi = Math.min(gridExtent, i + w);
-      strip(lo, -gridExtent, hi, gridExtent, gridColors[band]);
-      strip(-gridExtent, lo, gridExtent, hi, gridColors[band]);
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute("position", new T.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("color", new T.BufferAttribute(new Float32Array(colors), 3));
-  const material = new T.ShaderMaterial({
-    vertexColors: true,
-    vertexShader: "varying vec3 ink;void main(){ink=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader: `varying vec3 ink;void main(){gl_FragColor=vec4(ink,1.);
-#include <tonemapping_fragment>
-#include <colorspace_fragment>
-}`,
-  });
-  const mesh = new T.Mesh(geometry, material);
-  mesh.position.y = waterLevel + gridLift;
-  return mesh;
-}
+import { defaultGrid } from "./ground-grid.js";
+import { GroundSurface } from "./ground-preview.js";
+import { defaultSurface } from "./ground-surfaces.js";
+import { sendSurfaceMask } from "./ground-art.js";
 
 export class Viewport {
   constructor(canvas, traced, onRenderState) {
@@ -154,7 +122,8 @@ export class Viewport {
     fill.position.set(8, 5, -6);
     this.world.add(fill);
     this.grids = { ...defaultGrid };
-    this.grid = groundGridMesh();
+    this.surfaces = {};
+    this.grid = new GroundSurface();
     this.world.add(this.grid);
     const floorMaterial = new T.MeshStandardMaterial({ color: "#75869b", roughness: 1, metalness: 0, envMapIntensity: 0.025 });
     floorMaterial.onBeforeCompile = (shader) => {
@@ -252,16 +221,20 @@ export class Viewport {
     this.enclosure.configure(this.cube, this.cubeBounds);
     this.causticAmount.value = this.environment === "cube" && this.cube.finish === "water" ? this.cube.caustics : 0;
   }
-  setGrids(grids) {
+  setGround(grids, styles = this.surfaces) {
     this.grids = grids;
-    if (this.grid.visible === grids[this.environment]) return;
-    this.grid.visible = grids[this.environment];
+    this.surfaces = styles;
+    const visible = grids[this.environment];
+    const changed = this.grid.setStyle(styles[this.environment] ?? defaultSurface);
+    if (visible === this.grid.visible && !(visible && changed)) return;
+    this.grid.visible = visible;
     this.update();
   }
   setEnvironment(name) {
     if (this.environment === name) return;
     this.environment = name;
     this.grid.visible = this.grids[name];
+    this.grid.setStyle(this.surfaces[name] ?? defaultSurface);
     const ocean = name === "ocean";
     this.floor.visible = name === "studio";
     this.enclosure.visible = name === "cube";
@@ -838,7 +811,11 @@ export class Viewport {
     }
     const [width, height] = currentSize(this, true);
     this.onRenderState("Tracing reflections…");
+    this.sendGround(this.worker);
     this.worker.postMessage(this.traceSettings(width, height, this.displayCamera()));
+  }
+  sendGround(worker) {
+    if (this.grid.visible) sendSurfaceMask(worker, this.grid.pattern);
   }
   sendSky(worker) {
     const { data: pixels, width, height } = this.skyPixels;
@@ -867,6 +844,7 @@ export class Viewport {
       aspect: camera.aspect,
       exposure: this.exposure,
       grid: this.grid.visible,
+      surface: this.grid.style,
       floor: this.environment === "studio" || this.environment === "ocean",
       cube: this.environment === "cube" ? { ...this.cube, ...this.cubeBounds } : null,
       ocean: this.environment === "ocean",

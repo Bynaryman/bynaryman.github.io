@@ -213,12 +213,35 @@
                 >
                   <i data-icon="camera"></i>
                 </button>
-                <button class="icon-button" id="grid" title="Hide ground grid" aria-label="Ground grid" aria-pressed="true">
+                <button class="icon-button" id="grid" title="Hide ground grid" aria-label="Ground surface" aria-pressed="true">
                   <i data-icon="grid"></i>
+                </button>
+                <button
+                  class="icon-button"
+                  id="ground-options"
+                  title="Ground surface presets and colors"
+                  aria-label="Ground surface presets and colors"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  aria-controls="ground-menu"
+                  popovertarget="ground-menu"
+                >
+                  <i data-icon="chevron-up"></i>
                 </button>
               </div>
               <span class="view-hint">Drag to orbit · Scroll to zoom</span>
             </div>
+            <section id="ground-menu" popover="auto" role="dialog" aria-labelledby="ground-title">
+              <div class="ground-menu-head">
+                <h2 id="ground-title"><label for="ground-preset">Ground surface</label></h2>
+                <button id="shuffle-ground" class="shuffle" type="button"><i data-icon="dice"></i>Shuffle colors</button>
+              </div>
+              <select id="ground-preset" autofocus></select>
+              <div class="ground-colors">
+                <label><input type="color" id="ground-base" /><span id="ground-base-label">Fine lines</span></label
+                ><label><input type="color" id="ground-ink" /><span id="ground-ink-label">Major lines</span></label>
+              </div>
+            </section>
             <div id="notice" role="status" aria-live="polite" hidden></div>
             <div id="drop-overlay" hidden><i data-icon="folder"></i>Open this layout</div>
           </div>

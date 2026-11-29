@@ -3,10 +3,6 @@ export const gridExtent = 15;
 export const gridLift = 0.002;
 export const majorInterval = 5;
 export const gridHalfWidths = [0.022, 0.045];
-export const gridColors = [
-  [0.046, 0.095, 0.14],
-  [0.32, 0.64, 0.67],
-];
 export const defaultGrid = { studio: true, ocean: false, cube: false, none: false };
 
 export function readGrid(value, base = defaultGrid) {
@@ -32,5 +28,5 @@ int gridBand(vec2 p) {
   vec2 minor=abs(p-round(p));
   return min(minor.x,minor.y)<=${gridHalfWidths[0]}?1:0;
 }
-vec3 gridColor(int band){return band==2?vec3(${gridColors[1]}):vec3(${gridColors[0]});}
+
 `;
