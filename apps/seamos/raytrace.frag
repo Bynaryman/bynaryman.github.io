@@ -6,7 +6,8 @@ precision highp sampler2D;
 uniform sampler2D nodes, primitives, vertices, instances, tints, materials, panorama, previous;
 uniform mat4 camera;
 uniform int cutAxis; // -1 for the open view, 0 or 2 for the horizontal layout axes
-uniform bool oxide, ultra, hasFloor;
+uniform bool oxide, ultra, hasFloor, shapeOnly;
+uniform float focusDistance;
 uniform int cubeMode;
 uniform vec3 cubeLo,cubeHi,cubeTint;
 uniform float cubeIOR, caustics;
@@ -345,8 +346,19 @@ void main() {
   ivec2 globalPixel=pixel+ivec2(pixelOrigin);
   firstHeight=0.;
   rng=uint(globalPixel.x)+uint(globalPixel.y)*uint(resolution.x)+uint(sampleNumber+1)*0x9e3779b9u;
-  vec2 uv=(vec2(globalPixel)+vec2(random01(),random01()))/resolution;
+  vec2 uv=(vec2(globalPixel)+(shapeOnly?vec2(.5):vec2(random01(),random01())))/resolution;
   vec3 dir=normalize(mat3(camera)*vec3((uv.x*2.0-1.0)*aspect*tanFov,(1.0-uv.y*2.0)*tanFov,-1));
+  if(shapeOnly){
+    Hit hit=nearest(Ray(camera[3].xyz,dir),false,farT);
+    radiance=vec4(0.);
+    if(hit.layer>=0){
+      vec3 n=transpose(mat3(camera))*(dot(dir,hit.normal)>0.?-hit.normal:hit.normal);
+      float depth=-dot(camera[2].xyz,dir)*hit.t;
+      float y=camera[3].y+dir.y*hit.t;
+      radiance=vec4(n.xy*.5+.5,focusDistance/(focusDistance+depth),1.+round(254.*clamp((y-stackRange.x)*stackRange.y,0.,1.)));
+    }
+    return;
+  }
   vec3 rgb=trace(Ray(camera[3].xyz,dir));
   if(sampleNumber>1) { vec4 accum=texelFetch(previous,pixel,0); rgb+=accum.rgb; firstHeight=accum.a; }
   radiance=vec4(rgb,firstHeight);

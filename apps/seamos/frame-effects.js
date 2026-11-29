@@ -1,7 +1,8 @@
+import { shapeGLSL } from "./shape-effects.js";
 import { imageEffects } from "./surface-effects.js";
 // Differences between neighboring pixels reveal mask boundaries at a fixed
 // screen-space cost. Work on the displayed colors, including glass and ocean.
-import { WebGLRenderTarget, Scene, PlaneGeometry, Mesh, ShaderMaterial, Vector2, Color, DoubleSide } from "./lib/graphics.js";
+import { WebGLRenderTarget, Scene, PlaneGeometry, Mesh, ShaderMaterial, Vector2, Vector3, Color, DoubleSide } from "./lib/graphics.js";
 
 export class PreviewEffect {
   constructor() {
@@ -10,21 +11,41 @@ export class PreviewEffect {
     this.clearColor = new Color();
     this.heightMaterial = new ShaderMaterial({
       side: DoubleSide,
-      clipping: true,
-      uniforms: { stackRange: { value: new Vector2() } },
-      vertexShader: `#include <clipping_planes_pars_vertex>
-varying float height; void main(){vec4 p=vec4(position,1.);
-        #ifdef USE_INSTANCING
-          p=instanceMatrix*p;
-        #endif
-        p=modelMatrix*p; height=p.y;vec4 mvPosition=viewMatrix*p; gl_Position=projectionMatrix*mvPosition;
-#include <clipping_planes_vertex>
-}`,
-      fragmentShader: `#include <clipping_planes_pars_fragment>
-varying float height;uniform vec2 stackRange;void main(){
-#include <clipping_planes_fragment>
-        gl_FragColor=vec4((1.+254.*clamp((height-stackRange.x)*stackRange.y,0.,1.))/255.,0.,0.,1.);
-      }`,
+      uniforms: {
+        stackRange: { value: new Vector2() },
+        focus: { value: 1 },
+        cutNormal: { value: new Vector3() },
+        cutOffset: { value: 0 },
+      },
+      vertexShader: `
+        uniform vec3 cutNormal;
+        uniform float cutOffset;
+        varying float height, cutDistance;
+        varying vec3 eye;
+        void main(){
+          vec4 p=vec4(position,1.);
+          #ifdef USE_INSTANCING
+            p=instanceMatrix*p;
+          #endif
+          p=modelMatrix*p;
+          height=p.y;
+          // A cap lies exactly on the world-space plane at all three vertices.
+          cutDistance=dot(cutNormal,p.xyz)+cutOffset;
+          vec4 mv=viewMatrix*p;
+          eye=mv.xyz;
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader: `
+        varying float height,cutDistance;
+        varying vec3 eye;
+        uniform float focus;
+        uniform vec2 stackRange;
+        void main(){
+          vec3 n=normalize(cross(dFdx(eye),dFdy(eye)));
+          if(cutDistance<0.)discard;
+          float h=1.+254.*clamp((height-stackRange.x)*stackRange.y,0.,1.);
+          gl_FragColor=vec4(h/255.,n.xy*.5+.5,focus/(focus-eye.z));
+        }`,
     });
     this.scene = new Scene();
     this.material = new ShaderMaterial({
@@ -42,13 +63,21 @@ varying float height;uniform vec2 stackRange;void main(){
       fragmentShader: `
         varying vec2 coord; uniform sampler2D frame; uniform vec2 stepUV; uniform int style; uniform bool scanning;
         uniform sampler2D heights; uniform float center; uniform vec3 band,trail;
+        ${shapeGLSL}
         void main(){
+          vec3 rgb;
+          if(style==5 || style==6){
+            rgb=shapeColor(ivec2(gl_FragCoord.xy),style==6);
+          }else{
           vec3 c=texture2D(frame,coord).rgb;
+          float edge=0.;
+          if(style==1 || style==2){
           vec3 dx=texture2D(frame,coord+vec2(stepUV.x,0.)).rgb-texture2D(frame,coord-vec2(stepUV.x,0.)).rgb;
           vec3 dy=texture2D(frame,coord+vec2(0.,stepUV.y)).rgb-texture2D(frame,coord-vec2(0.,stepUV.y)).rgb;
-          vec3 d=max(abs(dx),abs(dy)); float edge=smoothstep(0.045,0.38,max(d.r,max(d.g,d.b)));
+          vec3 d=max(abs(dx),abs(dy)); edge=smoothstep(0.045,0.38,max(d.r,max(d.g,d.b)));
+          }
           float light=dot(c,vec3(0.2126,0.7152,0.0722));
-          vec3 rgb=c;
+          rgb=c;
           if(style==1)rgb*=1.-.85*edge;
           if(style==4)rgb=mix(vec3(19,25,61),vec3(255,189,117),smoothstep(0.,1.,light))/255.;
           if(style==2 || style==3){
@@ -67,6 +96,7 @@ varying float height;uniform vec2 stackRange;void main(){
               vec3 ramp[7]=vec3[7](vec3(32,83,106),vec3(46,129,134),vec3(92,160,134),vec3(169,184,137),vec3(217,192,139),vec3(229,168,120),vec3(237,215,183));
               rgb=(h>0.?ramp[int(floor(h*255.*7./256.))]*(.67+.33*light)*(1.-.35*boundary):vec3(15,21,27)+26.*light)/255.;
             }
+          }
           }
           if(scanning) {
             float id=texelFetch(heights,ivec2(gl_FragCoord.xy),0).r*255.;
@@ -88,14 +118,18 @@ varying float height;uniform vec2 stackRange;void main(){
     quad.frustumCulled = false;
     this.scene.add(quad);
   }
-  capture(renderer, world, camera, needHeights, range, planes) {
+  captureColor(renderer) {
     const { width, height } = renderer.domElement;
     if (!width || !height) return;
     this.target.setSize(width, height);
     renderer.initRenderTarget(this.target);
     renderer.copyFramebufferToTexture(this.target.texture);
     this.material.uniforms.stepUV.value.set(1 / width, 1 / height);
-    if (!needHeights) return;
+  }
+  captureGeometry(renderer, world, camera, range, planes, focus) {
+    const { width, height } = renderer.domElement;
+    this.material.uniforms.stepUV.value.set(1 / width, 1 / height);
+    this.heightMaterial.uniforms.focus.value = focus;
     this.heightTarget.setSize(width, height);
     const background = world.background,
       override = world.overrideMaterial,
@@ -105,7 +139,10 @@ varying float height;uniform vec2 stackRange;void main(){
     renderer.getClearColor(this.clearColor);
     try {
       world.background = null;
-      this.heightMaterial.clippingPlanes = planes;
+      const geometry = this.heightMaterial.uniforms;
+      if (planes?.length) geometry.cutNormal.value.copy(planes[0].normal);
+      else geometry.cutNormal.value.set(0, 0, 0);
+      geometry.cutOffset.value = planes?.[0].constant ?? 0;
       world.overrideMaterial = this.heightMaterial;
       this.heightMaterial.uniforms.stackRange.value.fromArray(range);
       renderer.shadowMap.autoUpdate = false;

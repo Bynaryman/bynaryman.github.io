@@ -1,3 +1,4 @@
+import { shapeEffect, shapeReach } from "./shape-effects.js";
 import { paintScan } from "./surface-effects.js";
 
 export function* imageTiles(width, height, padding, size = 512) {
@@ -62,8 +63,7 @@ async function traceTiles(vp, ctx, width, height, samples, phase, signal, progre
     !vp.traced.hidden &&
     f?.width === width &&
     f.height === height &&
-    samples === vp.traceSamples &&
-    samples === vp.samples &&
+    (shapeEffect(vp.effect) ? vp.traceSamples === 1 : samples === vp.traceSamples && samples === vp.samples) &&
     vp.displayRevision === vp.shownDisplayRevision
   ) {
     ctx.putImageData(new ImageData(paintScan(f.pixels, f.heights, scan, phase), width, height), 0, 0);
@@ -71,7 +71,7 @@ async function traceTiles(vp, ctx, width, height, samples, phase, signal, progre
   }
   const worker = vp.geometryWorker();
   try {
-    if (vp.environment === "ocean") vp.sendSky(worker);
+    if (!shapeEffect(vp.effect) && vp.environment === "ocean") vp.sendSky(worker);
     await traceMovieFrame(vp, worker, ctx, samples, phase, signal, progress);
   } finally {
     worker.terminate();
@@ -86,7 +86,7 @@ export async function traceMovieFrame(vp, worker, ctx, samples, phase, signal, p
     scan = { ...vp.scan };
   vp.sendGround(worker);
   const scene = { ...vp.traceSettings(width, height), ...motion, samples, aspect: width / height };
-  const padding = Number(scene.denoise) + Number(scene.effect !== "off");
+  const padding = shapeEffect(scene.effect) ? shapeReach : Number(scene.denoise) + Number(scene.effect !== "off");
   const tiles = imageTiles(width, height, padding);
   let abort;
   try {
