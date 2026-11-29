@@ -84,6 +84,7 @@ export async function traceMovieFrame(vp, worker, ctx, samples, phase, signal, p
   signal.throwIfAborted();
   const { width, height } = ctx.canvas,
     scan = { ...vp.scan };
+  vp.syncGeometry(worker);
   vp.sendGround(worker);
   const scene = { ...vp.traceSettings(width, height), ...motion, samples, aspect: width / height };
   const padding = shapeEffect(scene.effect) ? shapeReach : Number(scene.denoise) + Number(scene.effect !== "off");

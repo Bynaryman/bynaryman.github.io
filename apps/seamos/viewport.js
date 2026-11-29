@@ -1,3 +1,5 @@
+import { defaultProfile, profilePositions } from "./extrusion-profile.js";
+import { defaultHeatmap } from "./heatmap.js";
 import { shapeEffect } from "./shape-effects.js";
 import { CubePreview } from "./cube-preview.js";
 import { defaultCube, enclosureBounds, causticGLSL } from "./enclosure.js";
@@ -43,6 +45,10 @@ export class Viewport {
     this.traceDevice = "auto";
     this.denoise = false;
     this.effect = "off";
+    this.heatmap = defaultHeatmap;
+    this.profile = defaultProfile;
+    this.originalPositions = new WeakMap();
+    this.geometryVersion = 0;
     this.finish = { ...defaultFinish };
     this.scan = { ...defaultScan };
     this.cut = { ...defaultCut };
@@ -370,6 +376,8 @@ export class Viewport {
       this.group.add(mesh);
       return mesh;
     });
+    this.geometryVersion++;
+    if (this.profile.kind !== "original") this.setProfile(this.profile, true);
     this.apply();
     this.setView(this.environment === "ocean" ? "horizon" : "perspective");
   }
@@ -398,6 +406,33 @@ export class Viewport {
     }
     if (!this.movieActive) this.worker?.postMessage({ type: "colors", colors });
     this.apply();
+  }
+  setProfile(profile, newLayout = false) {
+    const old = this.profile;
+    this.profile = profile;
+    if (!newLayout && old.kind === profile.kind && (old.amount === profile.amount || old.kind === "original")) return;
+    for (const [i, layer] of this.layers.entries()) {
+      const group = this.meshes[i];
+      for (const [j, part] of (layer.parts ?? [layer]).entries()) {
+        const mesh = layer.parts ? group.children[j] : group;
+        const source = this.originalPositions.get(part) ?? part.positions;
+        this.originalPositions.set(part, source);
+        const positions = profilePositions(source, part.spans, profile);
+        part.profiled = positions !== source;
+        part.positions = positions;
+        const geometry = mesh.geometry,
+          attr = geometry.getAttribute("position");
+        attr.array = positions;
+        attr.needsUpdate = true;
+        geometry.computeVertexNormals();
+        geometry.boundingSphere = geometry.boundingBox = null;
+        if (mesh.isInstancedMesh) mesh.boundingSphere = mesh.boundingBox = null;
+      }
+    }
+    this.geometryVersion++;
+    this.capsDirty = true;
+    this.stopTrace(true);
+    this.update();
   }
   setSpacing(spacing) {
     if (this.spacing === spacing) return;
@@ -676,7 +711,12 @@ export class Viewport {
         mesh.material.opacity = glass && overview ? 0.45 : 1;
         for (const child of mesh.children) {
           child.castShadow = !overview && !glass;
-          child.geometry.setDrawRange(0, overview && !shape && !this.cut.enabled ? child.userData.surfaceCount : Infinity);
+          child.geometry.setDrawRange(
+            0,
+            overview && !shape && !this.cut.enabled && (this.profile.kind === "original" || !this.profile.amount)
+              ? child.userData.surfaceCount
+              : Infinity
+          );
         }
       }
     }
@@ -704,7 +744,7 @@ export class Viewport {
       // A shape view needs sidewalls even when switching from a cached height pass.
       this.cachedGeometry = shape || !this.sharedLayout ? "solid" : "overview";
     }
-    this.previewEffect.draw(this.renderer, camera, this.effect, this.scan, phase);
+    this.previewEffect.draw(this.renderer, camera, this.effect, this.scan, phase, this.heatmap);
     this.rawPreview = false;
   }
   scanPosition(now = performance.now()) {
@@ -728,7 +768,7 @@ export class Viewport {
     if (this.movieActive) return;
     if (this.trace && !this.traced.hidden) this.paintTrace(phase);
     else if (capture) this.drawPreview(phase, this.displayCamera(), true);
-    else if (this.renderer && scan.enabled) this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, phase);
+    else if (this.renderer && scan.enabled) this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, phase, this.heatmap);
     if (!scan.enabled || !scan.speed) return;
     let last = 0;
     const tick = (now) => {
@@ -736,7 +776,7 @@ export class Viewport {
         last = now;
         const position = this.scanPosition(now);
         if (this.trace && !this.traced.hidden) this.paintTrace(position);
-        else if (this.renderer && !this.frame) this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, position);
+        else if (this.renderer && !this.frame) this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, position, this.heatmap);
       }
       this.scanFrame = requestAnimationFrame(tick);
     };
@@ -749,10 +789,11 @@ export class Viewport {
     const pixels = paintScan(f.pixels, f.heights, this.scan, phase, this.scanPixels);
     this.traced.getContext("2d").putImageData(new ImageData(pixels, f.width, f.height), 0, 0);
   }
-  setDisplay(exposure, denoise, effect = this.effect) {
-    if (this.exposure === exposure && this.denoise === denoise && this.effect === effect) return;
+  setDisplay(exposure, denoise, effect = this.effect, heatmap = this.heatmap) {
+    if (this.exposure === exposure && this.denoise === denoise && this.effect === effect && this.heatmap === heatmap) return;
     const newPass = shapeEffect(this.effect) !== shapeEffect(effect);
-    const redraw = this.effect !== effect || this.exposure !== exposure;
+    const redraw = this.effect !== effect || this.exposure !== exposure || (effect === "topography" && this.heatmap !== heatmap);
+    this.heatmap = heatmap;
     this.effect = effect;
     if (this.exposure !== exposure && this.renderer) {
       this.renderer.toneMappingExposure = exposure;
@@ -768,7 +809,15 @@ export class Viewport {
     }
     if (redraw && !this.frame && (!this.trace || this.traced.hidden)) this.drawPreview(this.scanPosition(), this.displayCamera(), true);
     if (this.trace)
-      this.worker?.postMessage({ type: "display", revision: this.revision, displayRevision: this.displayRevision, exposure, denoise, effect });
+      this.worker?.postMessage({
+        type: "display",
+        revision: this.revision,
+        displayRevision: this.displayRevision,
+        exposure,
+        denoise,
+        effect,
+        heatmap,
+      });
   }
   drawAxes() {
     const axis = document.getElementById("axes"),
@@ -860,9 +909,14 @@ export class Viewport {
     const { data: pixels, width, height } = this.skyPixels;
     worker.postMessage({ type: "panorama", sky: { pixels, width, height, night: this.nightSky } });
   }
+  syncGeometry(worker) {
+    if (worker.meshVersion === this.geometryVersion) return;
+    worker.postMessage({ type: "geometry", layers: this.layers.map((l) => ({ positions: l.positions, indices: l.indices, parts: l.parts })) });
+    worker.meshVersion = this.geometryVersion;
+  }
   geometryWorker() {
     const worker = new Worker(new URL("./trace-worker.js", import.meta.url), { type: "module" });
-    worker.postMessage({ type: "geometry", layers: this.layers.map((l) => ({ positions: l.positions, indices: l.indices, parts: l.parts })) });
+    this.syncGeometry(worker);
     if (this.vertexColors.length) worker.postMessage({ type: "colors", colors: this.vertexColors });
     return worker;
   }
@@ -895,6 +949,7 @@ export class Viewport {
       sunlight: this.environment === "ocean" ? this.sky.light : defaultSky.light,
       denoise: this.denoise,
       effect: this.effect,
+      heatmap: this.heatmap,
       displayRevision: this.displayRevision,
       layers: this.layers.map(({ y, thickness, visible, style }) => ({
         y,

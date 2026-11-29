@@ -1381,6 +1381,21 @@ html:not([data-inspector="advanced"]) .advanced-only {
   height: 58px;
   object-fit: cover;
 }
+.heatmap-scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 10px;
+  color: var(--muted);
+  font: 0.75rem var(--mono);
+}
+.heatmap-scale canvas {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 9px;
+  border-radius: 3px;
+}
 .lab-picker select {
   flex: 1;
   min-width: 0;

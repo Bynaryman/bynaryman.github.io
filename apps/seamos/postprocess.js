@@ -1,3 +1,4 @@
+import { defaultHeatmap, heatmapBytes } from "./heatmap.js";
 // A small bilateral filter in display space. Color distance suppresses mixing
 // across mask edges. Spatial weights [1, 2, 1] favor the center of each pixel.
 const rangeWeight = Float32Array.from({ length: 3 * 255 ** 2 + 1 }, (_, squared) => Math.exp(-squared / (2 * 32 ** 2)));
@@ -31,19 +32,11 @@ export function denoiseFrame(raw, width, height) {
   return out;
 }
 
-const topoColors = [
-  [32, 83, 106],
-  [46, 129, 134],
-  [92, 160, 134],
-  [169, 184, 137],
-  [217, 192, 139],
-  [229, 168, 120],
-  [237, 215, 183],
-];
 const copperShadows = [19, 25, 61],
   copperLights = [255, 189, 117];
-export function styleFrame(raw, width, height, effect, heights, tile) {
+export function styleFrame(raw, width, height, effect, heights, tile, heatmap = defaultHeatmap) {
   if (!["ink", "blueprint", "topography", "duotone"].includes(effect)) return raw;
+  const ramp = effect === "topography" ? heatmapBytes(heatmap) : null;
   const out = new Uint8ClampedArray(raw.length);
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
@@ -76,9 +69,8 @@ export function styleFrame(raw, width, height, effect, heights, tile) {
           out[i + 1] = (27 + 0.75 * fill) * (1 - line) + 235 * line;
           out[i + 2] = (58 + fill) * (1 - line) + 255 * line;
         } else {
-          const color = topoColors[Math.min(6, Math.floor((h * 7) / 256))],
-            shade = (0.67 + 0.33 * light) * (1 - 0.35 * boundary);
-          for (let k = 0; k < 3; k++) out[i + k] = h ? color[k] * shade : 15 + k * 6 + 26 * light;
+          const shade = (0.88 + 0.12 * light) * (1 - 0.18 * boundary);
+          for (let k = 0; k < 3; k++) out[i + k] = h ? ramp[4 * h + k] * shade : 15 + k * 6 + 26 * light;
         }
       }
       out[i + 3] = raw[i + 3];

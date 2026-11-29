@@ -288,7 +288,7 @@ function displayMaterial() {
     raw[j + 3] = 255;
   }
   const filtered = display.denoise && sample === samples ? denoiseFrame(raw, width, height) : raw;
-  return styleFrame(filtered, width, height, display.effect, frame.heights, frame.tile);
+  return styleFrame(filtered, width, height, display.effect, frame.heights, frame.tile, display.heatmap);
 }
 
 // Center rays produce a deterministic first-surface buffer for both shape styles.
