@@ -37,6 +37,8 @@ vec4 entry(sampler2D data, int id) {
   return texelFetch(data, ivec2(id % width, id / width), 0);
 }
 
+#include <ground_grid>
+
 struct Ray { vec3 o; vec3 d; };
 struct Hit { float t; vec3 normal; int layer; int tint; };
 
@@ -199,6 +201,13 @@ Hit nearest(Ray ray, bool shadow, float limit) {
       }
     }else{Hit shell=boxSurface(ray,cubeLo,cubeHi,-4);if(shell.t<best.t)best=shell;}
   }
+  if(!shadow && grid && ray.d.y<0.0){
+    float t=(waterHeight+gridLift-ray.o.y)/ray.d.y;
+    if(t>eps && t<best.t){
+      int band=gridBand(ray.o.xz+t*ray.d.xz);
+      if(band>0)return Hit(t,vec3(0,1,0),-5,band);
+    }
+  }
   if(!shadow && hasFloor && ray.d.y<0.0) {
     float t=(waterHeight-ray.o.y)/ray.d.y;
     if(t>eps && t<best.t) best=Hit(t,vec3(0,1,0),-2,0);
@@ -239,6 +248,7 @@ vec3 trace(Ray ray) {
   for(int bounce=0;bounce<=((ultra?10:4)+(oxide?2:0)+(cubeMode>0?2:0));bounce++) {
     Hit hit=nearest(ray,false,farT);
     if(hit.layer==-1) return sum+weight*environment(ray.d);
+    if(hit.layer==-5)return sum+weight*gridColor(hit.tint);
     vec3 point=ray.o+ray.d*hit.t;
     if(primary && hit.layer>=0) firstHeight=1.+round(254.*clamp((point.y-stackRange.x)*stackRange.y,0.,1.));
     if(hit.layer==-4 && cubeMode==1)return sum+weight*cubeTint*(.55+.7*abs(dot(hit.normal,normalize(sun))));
@@ -282,9 +292,7 @@ vec3 trace(Ray ray) {
       if(nearest(Ray(point+n*eps*3.,hemi),true,radius).layer>=0) ambient=0.28;
     }
     if(hit.layer==-2) {
-      vec2 line=abs(point.xz-round(point.xz));
-      float base=grid && min(line.x,line.y)<0.012 ? 0.38:0.32;
-      return sum+weight*base*(0.6*ambient+0.4*visibility)*vec3(0.76,0.91,1.12);
+      return sum+weight*0.32*(0.6*ambient+0.4*visibility)*vec3(0.76,0.91,1.12);
     }
     vec4 colorType=entry(materials,3*hit.layer+1), finish=entry(materials,3*hit.layer+2);
     vec3 c=useTints ? entry(tints,hit.tint).rgb : colorType.rgb;

@@ -467,7 +467,7 @@ test("scene keys share complete visual states and sample continuous and stepped 
     view: "front",
     exposure: 0.5,
     effect: "off",
-    grid: true,
+    grid: { studio: true, ocean: false, cube: false, none: false },
     layers: [
       ["1/0", true, "metal", "#000000", 0.2, 0.8, 1.4],
       ["2/0", true, "glass", "#224466", 0.2, 0, 1.4],
@@ -518,7 +518,8 @@ test("scene keys share complete visual states and sample continuous and stepped 
   assert.equal(mid.exposure, 1);
   assert.deepEqual(mid.layers[0], ["1/0", true, "metal", "#808080", 0.5, 0.5, 1.7]);
   assert.equal(mid.layers[1][1], true);
-  assert.equal(mid.grid, true);
+  assert.deepEqual(mid.grid, layout.grid);
+  assert.deepEqual(b.scene.grid, { studio: false, ocean: false, cube: false, none: false });
   assert.equal(mid.cut.enabled, false);
   assert.equal(mid.cut.position, 65);
   assert.equal(mid.scan.phase, 0.49);
@@ -569,4 +570,59 @@ test("cube frame encloses the chip and drafting paper lines align across export 
   assert.deepEqual(full.slice(40), tile);
   assert.notEqual(tile[0], tile[40]);
   assert.notDeepEqual(styleFrame(raw, 41, 1, "topography", heights), styleFrame(raw, 41, 1, "topography", new Uint8Array(41)));
+});
+
+test("ground grids remember each environment and older switches affect only the studio floor", async () => {
+  const { defaultGrid, readGrid, gridBand } = await import("../apps/seamos/ground-grid.js");
+  assert.deepEqual(readGrid(true), defaultGrid);
+  const grids = { studio: false, ocean: true, none: false, cube: true };
+  assert.deepEqual(readGrid(JSON.parse(JSON.stringify(grids))), grids);
+  assert.deepEqual(readGrid({ ocean: "yes" }, defaultGrid), defaultGrid);
+  assert.equal(gridBand(2, 0.4), 1);
+  assert.equal(gridBand(5, -3), 2);
+  assert.equal(gridBand(0.5, 0.5), 0);
+  assert.equal(gridBand(-2, 15.001), 0);
+});
+
+test("CPU exports draw ground grid lines through empty space and leave their gaps transparent", async (t) => {
+  let frame,
+    revision = 0;
+  globalThis.self = {};
+  globalThis.postMessage = (m) => {
+    if (m.pixels) frame = m;
+  };
+  t.after(() => {
+    delete globalThis.self;
+    delete globalThis.postMessage;
+  });
+  await import("../apps/seamos/trace-worker.js?cpu-ground-grid");
+  async function pixel(x, grid) {
+    await self.onmessage({
+      data: {
+        type: "render",
+        device: "cpu",
+        revision: ++revision,
+        width: 1,
+        height: 1,
+        samples: 1,
+        tile: { x: 0, y: 0, fullWidth: 1, fullHeight: 1 },
+        layers: [],
+        floor: false,
+        grid,
+        // A narrow ray straight down at (x, 0.4) on the layout plane.
+        matrix: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, x, 1, 0.4, 1],
+        aspect: 1,
+        fov: 0.01,
+        exposure: 1,
+        sunlight: "#ffffff",
+      },
+    });
+    return [...frame.pixels];
+  }
+  const background = await pixel(0, false),
+    minor = await pixel(1, true),
+    major = await pixel(0, true);
+  assert.deepEqual(await pixel(0.5, true), background);
+  assert.notDeepEqual(minor, background);
+  assert.ok(major[1] > minor[1] + 40);
 });

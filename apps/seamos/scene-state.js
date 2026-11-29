@@ -1,3 +1,4 @@
+import { readGrid } from "./ground-grid.js";
 // The visual part of a shared view and of every movie keyframe uses the same
 // layout-relative format. Geometry and computed vertex colors stay in the viewport.
 import { sharedSky, sharedWater, skyState } from "./bryce.js";
@@ -59,7 +60,7 @@ export function readAppearance(value, base) {
     ),
     exposure: number(value.exposure, 0.35, 2, base.exposure),
     effect: oneOf(value.effect, imageEffects, base.effect),
-    grid: bool(value.grid, base.grid),
+    grid: readGrid(value.grid, base.grid),
     cut: {
       enabled: bool(cut.enabled, base.cut.enabled),
       axis: oneOf(cut.axis, ["x", "y"], base.cut.axis),

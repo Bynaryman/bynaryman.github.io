@@ -11,6 +11,42 @@ import { PreviewEffect } from "./frame-effects.js";
 
 import { loadPanorama, OceanPreview } from "./ocean-preview.js";
 import { defaultSky, defaultWater, sunDirection, skyKey, waterLevel } from "./bryce.js";
+import { defaultGrid, gridExtent, gridLift, majorInterval, gridHalfWidths, gridColors } from "./ground-grid.js";
+
+function groundGridMesh() {
+  const positions = [],
+    colors = [];
+  function strip(x0, z0, x1, z1, color) {
+    positions.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x0, 0, z1, x1, 0, z1, x1, 0, z0);
+    for (let i = 0; i < 6; i++) colors.push(...color);
+  }
+  // Draw the heavier five-unit lines last at intersections.
+  for (const major of [false, true]) {
+    const band = Number(major),
+      w = gridHalfWidths[band];
+    for (let i = -gridExtent; i <= gridExtent; i++) {
+      if ((i % majorInterval === 0) !== major) continue;
+      const lo = Math.max(-gridExtent, i - w),
+        hi = Math.min(gridExtent, i + w);
+      strip(lo, -gridExtent, hi, gridExtent, gridColors[band]);
+      strip(-gridExtent, lo, gridExtent, hi, gridColors[band]);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("color", new T.BufferAttribute(new Float32Array(colors), 3));
+  const material = new T.ShaderMaterial({
+    vertexColors: true,
+    vertexShader: "varying vec3 ink;void main(){ink=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec3 ink;void main(){gl_FragColor=vec4(ink,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+  });
+  const mesh = new T.Mesh(geometry, material);
+  mesh.position.y = waterLevel + gridLift;
+  return mesh;
+}
 
 export class Viewport {
   constructor(canvas, traced, onRenderState) {
@@ -117,25 +153,21 @@ export class Viewport {
     const fill = new T.DirectionalLight(0x9cc4dd, 1);
     fill.position.set(8, 5, -6);
     this.world.add(fill);
-    this.grid = { visible: true };
-    this.gridUniform = { value: 1 };
+    this.grids = { ...defaultGrid };
+    this.grid = groundGridMesh();
+    this.world.add(this.grid);
     const floorMaterial = new T.MeshStandardMaterial({ color: "#75869b", roughness: 1, metalness: 0, envMapIntensity: 0.025 });
     floorMaterial.onBeforeCompile = (shader) => {
-      shader.uniforms.showGrid = this.gridUniform;
       shader.vertexShader =
         "varying vec2 floorCoord;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n floorCoord = position.xy;");
       shader.fragmentShader =
-        "varying vec2 floorCoord; uniform float showGrid;\n" +
+        "varying vec2 floorCoord;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `
         #include <color_fragment>
-        vec2 pixel = max(fwidth(floorCoord), vec2(0.0001));
-        vec2 edge = abs(fract(floorCoord + 0.5) - 0.5) / pixel;
-        float line = 1.0 - smoothstep(0.08, 0.95, min(edge.x,edge.y));
         float fade = 1.0 - smoothstep(6.0,27.0,length(floorCoord));
         diffuseColor.rgb *= 0.5 + 0.5*fade;
-        diffuseColor.rgb += vec3(0.007,0.009,0.011)*line*fade*showGrid;
       `
         );
     };
@@ -220,9 +252,16 @@ export class Viewport {
     this.enclosure.configure(this.cube, this.cubeBounds);
     this.causticAmount.value = this.environment === "cube" && this.cube.finish === "water" ? this.cube.caustics : 0;
   }
+  setGrids(grids) {
+    this.grids = grids;
+    if (this.grid.visible === grids[this.environment]) return;
+    this.grid.visible = grids[this.environment];
+    this.update();
+  }
   setEnvironment(name) {
     if (this.environment === name) return;
     this.environment = name;
+    this.grid.visible = this.grids[name];
     const ocean = name === "ocean";
     this.floor.visible = name === "studio";
     this.enclosure.visible = name === "cube";
@@ -621,7 +660,6 @@ export class Viewport {
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
       this.camera.updateMatrixWorld();
-      this.gridUniform.value = this.grid.visible ? 1 : 0;
       this.drawPreview();
       this.drawAxes();
       if (this.trace && this.layers.length) {

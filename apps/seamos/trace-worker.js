@@ -1,3 +1,4 @@
+import { gridBand, gridLift, gridColors } from "./ground-grid.js";
 import { cubeFinishes, frameBars, caustic } from "./enclosure.js";
 import { boxHit, silicaIOR } from "./cutaway.js";
 import { coated, metalSurface, heightByte, defaultFinish } from "./surface-effects.js";
@@ -98,6 +99,13 @@ function nearest(origin, dir, scene, shadow = false, distanceLimit = Infinity) {
       }
     }
   }
+  if (!shadow && scene.grid && dir.y < 0) {
+    const t = (waterLevel + gridLift - origin.y) / dir.y;
+    if (t > epsilon && t < best) {
+      const band = gridBand(origin.x + t * dir.x, origin.z + t * dir.z);
+      if (band) return { gridBand: band, distance: t };
+    }
+  }
   if (!shadow && scene.floor !== false && dir.y < 0) {
     const distance = (waterLevel - origin.y) / dir.y;
     if (distance > epsilon && distance < best) return { normal: new Vector3(0, 1, 0), distance };
@@ -117,6 +125,7 @@ function studio(d, scene) {
 function trace(origin, dir, scene, depth, heights, pixel) {
   const hit = nearest(origin, dir, scene);
   if (!hit) return scene.ocean ? sampleSky(panorama, dir, scene.skyTurn) : studio(dir, scene);
+  if (hit.gridBand) return gridColors[hit.gridBand - 1];
   const point = origin.clone().addScaledVector(dir, hit.distance);
   if (heights && hit.layer) heights[pixel] = heightByte(point.y, scene.range || [0, 1]);
   const limit = (scene.samples >= 256 ? 10 : maxBounces) + (scene.section?.oxide ? 2 : 0) + (scene.cube ? 2 : 0);
@@ -181,8 +190,7 @@ function trace(origin, dir, scene, depth, heights, pixel) {
     if (nearest(start, hemi, scene, true, radius)) ambient = 0.28;
   }
   if (!hit.layer) {
-    const gridLine = Math.min(Math.abs(point.x - Math.round(point.x)), Math.abs(point.z - Math.round(point.z))) < 0.012;
-    const light = (scene.grid && gridLine ? 0.38 : 0.32) * (0.6 * ambient + 0.4 * visibility);
+    const light = 0.32 * (0.6 * ambient + 0.4 * visibility);
     return [light * 0.76, light * 0.91, light * 1.12];
   }
   const { style: s } = hit.layer,

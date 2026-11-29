@@ -27,6 +27,15 @@ export function environmentPanel(vp, movie, notice, showRange) {
     }
     select.value = custom ? "custom" : name;
   }
+  function showGrid() {
+    const on = vp.grid.visible;
+    $("grid").setAttribute("aria-pressed", String(on));
+    $("grid").title = on ? "Hide ground grid" : "Show ground grid";
+  }
+  $("grid").onclick = () => {
+    vp.setGrids({ ...vp.grids, [vp.environment]: !vp.grid.visible });
+    showGrid();
+  };
   function show() {
     movie.sync();
     const env = vp.environment,
@@ -38,9 +47,7 @@ export function environmentPanel(vp, movie, notice, showRange) {
     $("cube-settings").hidden = env !== "cube";
     $("fit").title = env === "cube" ? "Fit cube (F)" : "Fit layout (F)";
     $("fit").setAttribute("aria-label", env === "cube" ? "Fit cube" : "Fit layout");
-    $("grid").disabled = env !== "studio";
-    $("grid").setAttribute("aria-pressed", String(env === "studio" && vp.grid.visible));
-    $("grid").title = env === "studio" ? "Toggle grid" : "Grid is available in the grid studio";
+    showGrid();
     $("cube-finish").value = c.finish;
     $("cube-tint").value = c.tint;
     range("cube-size", Math.round(c.size * 100), "%");

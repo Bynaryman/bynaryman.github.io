@@ -388,6 +388,11 @@ select {
   color: var(--blue);
   border-color: var(--lcd-line);
 }
+#grid[aria-pressed="true"] {
+  background: var(--blue);
+  color: var(--on-blue);
+  border-color: var(--blue);
+}
 .divider,
 .foot-divider {
   width: 1px;
