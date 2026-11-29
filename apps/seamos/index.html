@@ -552,44 +552,48 @@
             <button class="shuffle" id="focus-via" hidden>Focus a via</button>
             <p class="mode-hint" id="cut-hint"></p>
           </div>
-          <label class="control-label" for="extrusion-profile">Extrusion profile</label>
-          <select id="extrusion-profile" aria-describedby="profile-note">
-            <option value="original">Original</option>
-            <option value="taper">Tapered walls</option>
-            <option value="rake">Raked tops</option>
-          </select>
-          <div class="range-row" id="profile-strength-row" hidden>
-            <label for="profile-strength">Strength</label><output id="profile-strength-value" for="profile-strength">75%</output>
-            <input id="profile-strength" type="range" min="0" max="100" value="75" />
-          </div>
-          <p class="mode-hint" id="profile-note" hidden></p>
-          <label class="control-label" for="effect">View effect</label>
-          <select id="effect" aria-describedby="effect-hint">
-            <option value="off">None</option>
-            <optgroup label="Chip geometry">
-              <option value="relief">Clay relief</option>
-              <option value="technical">Technical pen</option>
-            </optgroup>
-            <optgroup label="Image filters">
-              <option value="ink">Ink edges</option>
-              <option value="duotone">Copper duotone</option>
-            </optgroup>
-            <optgroup label="Image and layer height">
+          <fieldset class="effect-group">
+            <legend>Extrusion profile</legend>
+            <div class="effect-switches">
+              <label title="Narrow the tops of convex features"><input type="checkbox" id="profile-taper" /> Tapered walls</label>
+              <label title="Slope each top across its shorter dimension"><input type="checkbox" id="profile-rake" /> Raked tops</label>
+            </div>
+            <div class="range-row" id="taper-strength-row" hidden>
+              <label for="taper-strength">Taper strength</label><output id="taper-strength-value" for="taper-strength">75%</output>
+              <input id="taper-strength" type="range" min="0" max="100" value="75" />
+            </div>
+            <div class="range-row" id="rake-strength-row" hidden>
+              <label for="rake-strength">Slope strength</label><output id="rake-strength-value" for="rake-strength">75%</output>
+              <input id="rake-strength" type="range" min="0" max="100" value="75" />
+            </div>
+          </fieldset>
+          <fieldset class="effect-group">
+            <legend>View effects</legend>
+            <div class="effect-switches">
+              <label><input type="checkbox" id="effect-relief" /> Clay relief</label>
+              <label><input type="checkbox" id="effect-technical" /> Technical pen</label>
+              <label><input type="checkbox" id="effect-ink" /> Ink edges</label>
+            </div>
+            <label class="control-label" for="effect-color">Color treatment</label>
+            <select id="effect-color">
+              <option value="off">Original colors</option>
               <option value="blueprint">Blueprint</option>
+              <option value="duotone">Copper duotone</option>
               <option value="topography">Layer topography</option>
-            </optgroup>
-          </select>
-          <div id="heatmap-controls" hidden>
-            <label class="control-label" for="heatmap">Height palette</label>
-            <div class="lab-picker">
-              <select id="heatmap"></select>
-              <button id="shuffle-heatmap" class="shuffle" title="Generate a new height palette"><i data-icon="dice"></i>Shuffle</button>
+            </select>
+            <div id="heatmap-controls" hidden>
+              <label class="control-label" for="heatmap">Height palette</label>
+              <div class="lab-picker">
+                <select id="heatmap"></select>
+                <button id="shuffle-heatmap" class="shuffle" title="Generate a new height palette"><i data-icon="dice"></i>Shuffle</button>
+              </div>
+              <div class="heatmap-scale">
+                <span>Low</span><canvas id="heatmap-key" width="255" height="1" aria-label="Height gradient from low to high"></canvas
+                ><span>High</span>
+              </div>
             </div>
-            <div class="heatmap-scale">
-              <span>Low</span><canvas id="heatmap-key" width="255" height="1" aria-label="Height gradient from low to high"></canvas><span>High</span>
-            </div>
-          </div>
-          <p class="mode-hint" id="effect-hint" hidden></p>
+            <p class="mode-hint" id="effect-hint" hidden></p>
+          </fieldset>
           <div class="variation lighting-toggle">
             <label><input id="film-enabled" type="checkbox" /> Iridescent metal</label>
           </div>

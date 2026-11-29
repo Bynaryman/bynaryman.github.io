@@ -1,4 +1,4 @@
-import { shapeEffect } from "./shape-effects.js";
+import { shapeEffect } from "./view-effects.js";
 import { appearanceBetween, readAppearance } from "./scene-state.js";
 import { sunDirection } from "./bryce.js";
 import { curveProgress, validCurve, speedCurveEditor } from "./speed-curve.js";

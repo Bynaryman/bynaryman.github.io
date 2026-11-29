@@ -1,4 +1,5 @@
-import { shapeEffect, shapeReach } from "./shape-effects.js";
+import { effectSettings, shapeEffect } from "./view-effects.js";
+import { shapeReach } from "./shape-effects.js";
 import { paintScan } from "./surface-effects.js";
 
 export function* imageTiles(width, height, padding, size = 512) {
@@ -87,7 +88,8 @@ export async function traceMovieFrame(vp, worker, ctx, samples, phase, signal, p
   vp.syncGeometry(worker);
   vp.sendGround(worker);
   const scene = { ...vp.traceSettings(width, height), ...motion, samples, aspect: width / height };
-  const padding = shapeEffect(scene.effect) ? shapeReach : Number(scene.denoise) + Number(scene.effect !== "off");
+  const { color, ink } = effectSettings(scene.effect);
+  const padding = (shapeEffect(scene.effect) ? shapeReach : Number(scene.denoise)) + Number(ink || color === "topography" || color === "blueprint");
   const tiles = imageTiles(width, height, padding);
   let abort;
   try {

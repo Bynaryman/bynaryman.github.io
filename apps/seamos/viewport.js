@@ -1,6 +1,6 @@
-import { defaultProfile, profilePositions } from "./extrusion-profile.js";
+import { activeProfile, defaultProfile, profilePositions } from "./extrusion-profile.js";
 import { defaultHeatmap } from "./heatmap.js";
-import { shapeEffect } from "./shape-effects.js";
+import { effectSettings, shapeEffect } from "./view-effects.js";
 import { CubePreview } from "./cube-preview.js";
 import { defaultCube, enclosureBounds, causticGLSL } from "./enclosure.js";
 import { defaultCut, cutVolume, wireStack, silicaIOR } from "./cutaway.js";
@@ -377,7 +377,7 @@ export class Viewport {
       return mesh;
     });
     this.geometryVersion++;
-    if (this.profile.kind !== "original") this.setProfile(this.profile, true);
+    if (activeProfile(this.profile)) this.setProfile(this.profile, true);
     this.apply();
     this.setView(this.environment === "ocean" ? "horizon" : "perspective");
   }
@@ -410,7 +410,12 @@ export class Viewport {
   setProfile(profile, newLayout = false) {
     const old = this.profile;
     this.profile = profile;
-    if (!newLayout && old.kind === profile.kind && (old.amount === profile.amount || old.kind === "original")) return;
+    if (
+      !newLayout &&
+      (old.taper ? old.taperStrength : 0) === (profile.taper ? profile.taperStrength : 0) &&
+      (old.rake ? old.rakeStrength : 0) === (profile.rake ? profile.rakeStrength : 0)
+    )
+      return;
     for (const [i, layer] of this.layers.entries()) {
       const group = this.meshes[i];
       for (const [j, part] of (layer.parts ?? [layer]).entries()) {
@@ -696,7 +701,8 @@ export class Viewport {
       this.cachedColor = this.rawPreview = false;
     }
     const shape = shapeEffect(this.effect);
-    const needsGeometry = shape || this.scan.enabled || this.effect === "blueprint" || this.effect === "topography";
+    const { color } = effectSettings(this.effect);
+    const needsGeometry = shape || this.scan.enabled || color === "blueprint" || color === "topography";
     const needsColor = !shape && !this.cachedColor && !this.rawPreview;
     if (this.caps.visible && this.capsDirty) this.buildCaps();
     const captureGeometry = needsGeometry && (!this.cachedGeometry || (shape && this.cachedGeometry !== "solid"));
@@ -713,9 +719,7 @@ export class Viewport {
           child.castShadow = !overview && !glass;
           child.geometry.setDrawRange(
             0,
-            overview && !shape && !this.cut.enabled && (this.profile.kind === "original" || !this.profile.amount)
-              ? child.userData.surfaceCount
-              : Infinity
+            overview && !shape && !this.cut.enabled && !activeProfile(this.profile) ? child.userData.surfaceCount : Infinity
           );
         }
       }
@@ -792,7 +796,8 @@ export class Viewport {
   setDisplay(exposure, denoise, effect = this.effect, heatmap = this.heatmap) {
     if (this.exposure === exposure && this.denoise === denoise && this.effect === effect && this.heatmap === heatmap) return;
     const newPass = shapeEffect(this.effect) !== shapeEffect(effect);
-    const redraw = this.effect !== effect || this.exposure !== exposure || (effect === "topography" && this.heatmap !== heatmap);
+    const redraw =
+      this.effect !== effect || this.exposure !== exposure || (effectSettings(effect).color === "topography" && this.heatmap !== heatmap);
     this.heatmap = heatmap;
     this.effect = effect;
     if (this.exposure !== exposure && this.renderer) {

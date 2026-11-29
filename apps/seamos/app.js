@@ -1,7 +1,7 @@
 import { profileControls } from "./profile-controls.js";
 import { readProfile } from "./extrusion-profile.js";
 import { readHeatmap } from "./heatmap.js";
-import { shapeEffect } from "./shape-effects.js";
+import { effectId, effectSettings, readEffect, shapeEffect } from "./view-effects.js";
 import { surfacePresets, surfaceStyle } from "./ground-surfaces.js";
 import { presetGallery } from "./preset-gallery.js";
 import { environmentPanel } from "./environment-panel.js";
@@ -10,7 +10,7 @@ import { exportFrameGuide } from "./export-frame.js";
 import { moviePanel } from "./movie.js";
 import { defaultCut, hasWiring } from "./cutaway.js";
 import { currentSize, renderImage } from "./image-export.js";
-import { defaultFinish, defaultScan, imageEffects } from "./surface-effects.js";
+import { defaultFinish, defaultScan } from "./surface-effects.js";
 import { icon } from "./icons.js";
 import { presets, makeLayers, applyPreset, randomMaterial, randomPalette, randomBaseColor, randomEffectColors } from "./materials.js";
 import { defaultWater, sharedSky, skyState, skyKey } from "./bryce.js";
@@ -94,14 +94,15 @@ function showRange(id, text) {
 }
 function updateSceneInputs() {
   syncProfiles();
-  const shape = shapeEffect(vp.effect);
+  const { relief, technical, ink, color } = effectSettings(vp.effect);
+  $("effect-relief").checked = relief;
+  $("effect-technical").checked = technical;
+  $("effect-ink").checked = ink;
+  $("effect-color").value = color;
+  const shape = relief || technical;
   const hint = $("effect-hint");
-  hint.hidden = vp.effect === "off";
-  hint.textContent = shape
-    ? "Draws the visible chip surfaces on paper in one geometry pass."
-    : vp.effect === "ink" || vp.effect === "duotone"
-      ? "Filters the current image. Updates as you orbit."
-      : "Uses the current image and visible layer heights.";
+  hint.hidden = !shape;
+  hint.textContent = "Draws the visible chip surfaces in one geometry pass.";
   $("samples-field").hidden = !vp.trace || shape;
   $("spacing").value = vp.spacing;
   showRange("spacing", $("spacing").value + "%");
@@ -590,12 +591,18 @@ $("spacing").oninput = () => {
   updateSceneInputs();
 };
 function updateDisplay() {
-  vp.setDisplay(Number($("exposure").value), $("denoise").value === "bilateral", $("effect").value);
+  const effect = effectId({
+    relief: $("effect-relief").checked,
+    technical: $("effect-technical").checked,
+    ink: $("effect-ink").checked,
+    color: $("effect-color").value,
+  });
+  vp.setDisplay(Number($("exposure").value), $("denoise").value === "bilateral", effect);
   updateSceneInputs();
 }
 $("exposure").oninput = updateDisplay;
 $("denoise").onchange = updateDisplay;
-$("effect").onchange = updateDisplay;
+for (const id of ["effect-color", "effect-relief", "effect-technical", "effect-ink"]) $(id).onchange = updateDisplay;
 function syncCut() {
   const cut = vp.cut;
   $("cut-enabled").checked = cut.enabled;
@@ -949,7 +956,6 @@ function showAppearance(s) {
   if (i >= 0) selected = i;
   $("view").value = s.view;
   $("exposure").value = vp.exposure;
-  $("effect").value = vp.effect;
   updateSceneInputs();
   syncLighting();
   syncCut();
@@ -1086,14 +1092,10 @@ async function openInitial() {
       environment.show();
     }
     if (!state) {
-      vp.setProfile(readProfile({ kind: url.searchParams.get("profile") }));
-      vp.setDisplay(vp.exposure, vp.denoise, vp.effect, readHeatmap(url.searchParams.get("heatmap")));
-      syncProfiles();
-    }
-    const effect = url.searchParams.get("effect");
-    if (!state && imageEffects.includes(effect)) {
-      $("effect").value = effect;
-      updateDisplay();
+      const kinds = (url.searchParams.get("profile") ?? "").split(",");
+      vp.setProfile(readProfile({ taper: kinds.includes("taper"), rake: kinds.includes("rake") }));
+      vp.setDisplay(vp.exposure, vp.denoise, readEffect(url.searchParams.get("effect")), readHeatmap(url.searchParams.get("heatmap")));
+      updateSceneInputs();
     }
     if (state) {
       const scenes = [state, ...(Array.isArray(state.movie?.keys) ? state.movie.keys.map((k) => k?.scene) : [])];

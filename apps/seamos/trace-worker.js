@@ -1,4 +1,5 @@
-import { drawShape, shapeEffect } from "./shape-effects.js";
+import { shapeEffect } from "./view-effects.js";
+import { drawShape } from "./shape-effects.js";
 import { sampleSurface, surfaceSize, defaultSurface, surfaceDefinition } from "./ground-surfaces.js";
 import { gridBand, gridLift } from "./ground-grid.js";
 import { cubeFinishes, frameBars, caustic } from "./enclosure.js";
@@ -271,7 +272,8 @@ function present() {
   clearTimeout(displayTimer);
   if (!frame) return;
   const { revision, width, height, sample, samples } = frame;
-  const pixels = frame.shape ? drawShape(frame.shape, width, height, display.effect, frame.tile) : displayMaterial();
+  const base = frame.shape ? drawShape(frame.shape, width, height, display.effect, frame.tile) : displayMaterial();
+  const pixels = styleFrame(base, width, height, display.effect, frame.heights, frame.tile, display.heatmap);
   if (!frame.tile && sample === samples && cacheRevision !== undefined) completed.set(!!frame.shape, frame);
   postMessage({ revision, width, height, pixels, heights: frame.heights, sample, samples, displayRevision: display.displayRevision }, [
     pixels.buffer,
@@ -287,8 +289,7 @@ function displayMaterial() {
     raw[j + 2] = channel(linear[i + 2] * gain);
     raw[j + 3] = 255;
   }
-  const filtered = display.denoise && sample === samples ? denoiseFrame(raw, width, height) : raw;
-  return styleFrame(filtered, width, height, display.effect, frame.heights, frame.tile, display.heatmap);
+  return display.denoise && sample === samples ? denoiseFrame(raw, width, height) : raw;
 }
 
 // Center rays produce a deterministic first-surface buffer for both shape styles.

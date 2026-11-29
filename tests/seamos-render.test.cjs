@@ -110,7 +110,7 @@ test("topography gradients increase in luminance at every height and reproduce g
 });
 
 test("extrusion profiles move actual top vertices, preserve bases and generate matching sloped cut faces", async () => {
-  const { profilePositions } = await import("../apps/seamos/extrusion-profile.js");
+  const { profilePositions, readProfile } = await import("../apps/seamos/extrusion-profile.js");
   const { cutFaces } = await import("../apps/seamos/cut-faces.js");
   const ring = [
     [-2, -1],
@@ -128,6 +128,9 @@ test("extrusion profiles move actual top vertices, preserve bases and generate m
   assert.equal(positions[19], 1);
   assert.equal(source[13], 1);
   assert.equal(profilePositions(source, spans, { kind: "rake", amount: 0 }), source);
+  const both = profilePositions(source, spans, { taper: true, rake: true, taperStrength: 1, rakeStrength: 1 });
+  for (let i = 0; i < source.length; i++) assert.equal(both[i], i % 3 === 1 ? positions[i] : taper[i]);
+  assert.deepEqual(readProfile({ kind: "rake", amount: 0.42 }), { taper: false, rake: true, taperStrength: 0.75, rakeStrength: 0.42 });
   const layer = { spans, positions, indices: [4, 6, 5, 4, 7, 6], profiled: true };
   const cap = cutFaces(layer, { axis: 0, cutAt: 0 });
   assert.ok(cap.positions.length);
@@ -150,18 +153,22 @@ test("shape views distinguish coplanar creases and tile their cavity shading and
         close = y > 8;
       packed.set([112, wall ? 225 : 128, wall ? 55 : 215, close ? 145 : 120], 4 * (y * w + x));
     }
-  for (const style of ["relief", "technical"]) {
-    const full = drawShape(packed, w, h, style);
+  const { styleFrame } = await import("../apps/seamos/postprocess.js");
+  const heights = (src) => Uint8Array.from({ length: src.length / 4 }, (_, i) => src[4 * i]);
+  const looks = new Set();
+  for (const style of ["relief", "technical", "relief,technical", "relief,technical,topography", "relief,technical,topography,ink"]) {
+    const full = styleFrame(drawShape(packed, w, h, style), w, h, style, heights(packed));
+    looks.add(Buffer.from(full).toString("base64"));
     const at = (x, y) => full[4 * (y * w + x)];
     assert.notEqual(at(12, 5), at(7, 5));
     assert.notEqual(at(11, 8), at(11, 10));
-    for (const tile of imageTiles(w, h, shapeReach, 9)) {
+    for (const tile of imageTiles(w, h, shapeReach + 1, 9)) {
       const part = new Uint8Array(tile.width * tile.height * 4);
       for (let y = 0; y < tile.height; y++) {
         const i = 4 * ((tile.y + y) * w + tile.x);
         part.set(packed.subarray(i, i + 4 * tile.width), y * tile.width * 4);
       }
-      const drawn = drawShape(part, tile.width, tile.height, style, tile);
+      const drawn = styleFrame(drawShape(part, tile.width, tile.height, style, tile), tile.width, tile.height, style, heights(part), tile);
       for (let y = tile.top; y < tile.top + tile.h; y++)
         for (let x = tile.left; x < tile.left + tile.w; x++) {
           const i = 4 * (y * w + x),
@@ -170,6 +177,7 @@ test("shape views distinguish coplanar creases and tile their cavity shading and
         }
     }
   }
+  assert.equal(looks.size, 5);
 });
 
 test("shape-only CPU exports use a single geometry pass even with Ultra and a reflective environment", async (t) => {
@@ -594,7 +602,7 @@ test("scene keys share complete visual states and sample continuous and stepped 
     view: "front",
     exposure: 0.5,
     effect: "off",
-    profile: { kind: "original", amount: 0.75 },
+    profile: { taper: false, rake: false, taperStrength: 0.75, rakeStrength: 0.75 },
     heatmap: "terrain",
     grid: { studio: true, ocean: false, cube: false, none: false },
     surfaces: {},
@@ -619,7 +627,8 @@ test("scene keys share complete visual states and sample continuous and stepped 
     preset: "ultraviolet",
     environment: "ocean",
     exposure: 1.5,
-    effect: "ink",
+    effect: "ink,topography,technical,relief",
+    profile: { taper: true, rake: true, taperStrength: 0.3, rakeStrength: 0.9 },
     grid: false,
     layers: [
       ["2/0", false, "glass", "#224466", 0.2, 0, 1.4],
@@ -650,6 +659,8 @@ test("scene keys share complete visual states and sample continuous and stepped 
   assert.equal(mid.layers[1][1], true);
   assert.deepEqual(mid.grid, layout.grid);
   assert.deepEqual(b.scene.grid, { studio: false, ocean: false, cube: false, none: false });
+  assert.equal(b.scene.effect, "relief,technical,topography,ink");
+  assert.deepEqual(b.scene.profile, scene.profile);
   assert.equal(mid.cut.enabled, false);
   assert.equal(mid.cut.position, 65);
   assert.equal(mid.scan.phase, 0.49);
