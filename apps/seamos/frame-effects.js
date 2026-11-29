@@ -1,3 +1,4 @@
+import { imageEffects } from "./surface-effects.js";
 // Differences between neighboring pixels reveal mask boundaries at a fixed
 // screen-space cost. Work on the displayed colors, including glass and ocean.
 import { WebGLRenderTarget, Scene, PlaneGeometry, Mesh, ShaderMaterial, Vector2, Color, DoubleSide } from "./lib/graphics.js";
@@ -47,8 +48,26 @@ varying float height;uniform vec2 stackRange;void main(){
           vec3 dy=texture2D(frame,coord+vec2(0.,stepUV.y)).rgb-texture2D(frame,coord-vec2(0.,stepUV.y)).rgb;
           vec3 d=max(abs(dx),abs(dy)); float edge=smoothstep(0.045,0.38,max(d.r,max(d.g,d.b)));
           float light=dot(c,vec3(0.2126,0.7152,0.0722));
-          vec3 base=vec3(0.025,0.085,0.16)+light*vec3(0.04,0.09,0.13);
-          vec3 rgb=style==2?mix(base,vec3(0.48,0.93,1.),edge):(style==1?c*(1.-0.85*edge):c);
+          vec3 rgb=c;
+          if(style==1)rgb*=1.-.85*edge;
+          if(style==4)rgb=mix(vec3(19,25,61),vec3(255,189,117),smoothstep(0.,1.,light))/255.;
+          if(style==2 || style==3){
+            float h=texture2D(heights,coord).r;
+            vec2 u=vec2(stepUV.x,0.), v=vec2(0.,stepUV.y);
+            float boundary=min(1.,max(abs(texture2D(heights,coord+u).r-texture2D(heights,coord-u).r),
+              abs(texture2D(heights,coord+v).r-texture2D(heights,coord-v).r))*255./12.);
+            if(style==2){
+              vec2 px=floor(vec2(gl_FragCoord.x,1./stepUV.y-gl_FragCoord.y));
+              float paper=min(mod(px.x,20.),mod(px.y,20.))<.5?7.:0.;
+              vec3 fill=vec3(7,27,58)+vec3(.3,.75,1.)*(h*34.+paper+18.*light);
+              float neighbor=min(texture2D(heights,coord-u).r,texture2D(heights,coord+v).r);
+              float contour=clamp((h-neighbor)*6.5,0.,1.)*(neighbor==0.?.95:.72);
+              rgb=mix(fill,vec3(156,235,255),max(edge*(h==0.?.26:.34),contour))/255.;
+            }else{
+              vec3 ramp[7]=vec3[7](vec3(32,83,106),vec3(46,129,134),vec3(92,160,134),vec3(169,184,137),vec3(217,192,139),vec3(229,168,120),vec3(237,215,183));
+              rgb=(h>0.?ramp[int(floor(h*255.*7./256.))]*(.67+.33*light)*(1.-.35*boundary):vec3(15,21,27)+26.*light)/255.;
+            }
+          }
           if(scanning) {
             float id=texelFetch(heights,ivec2(gl_FragCoord.xy),0).r*255.;
             if(id>0.5){
@@ -69,14 +88,14 @@ varying float height;uniform vec2 stackRange;void main(){
     quad.frustumCulled = false;
     this.scene.add(quad);
   }
-  capture(renderer, world, camera, scanEnabled, range, planes) {
+  capture(renderer, world, camera, needHeights, range, planes) {
     const { width, height } = renderer.domElement;
     if (!width || !height) return;
     this.target.setSize(width, height);
     renderer.initRenderTarget(this.target);
     renderer.copyFramebufferToTexture(this.target.texture);
     this.material.uniforms.stepUV.value.set(1 / width, 1 / height);
-    if (!scanEnabled) return;
+    if (!needHeights) return;
     this.heightTarget.setSize(width, height);
     const background = world.background,
       override = world.overrideMaterial,
@@ -105,7 +124,7 @@ varying float height;uniform vec2 stackRange;void main(){
   }
   draw(renderer, camera, effect, scan, phase) {
     const u = this.material.uniforms;
-    u.style.value = effect === "ink" ? 1 : effect === "blueprint" ? 2 : 0;
+    u.style.value = imageEffects.indexOf(effect);
     u.scanning.value = scan.enabled;
     u.center.value = phase * 1.32 - 0.09;
     u.band.value.set(scan.band).convertLinearToSRGB();

@@ -1,3 +1,4 @@
+import { cubeFinishes } from "./enclosure.js";
 import { silicaIOR } from "./cutaway.js";
 import { coated, metalSurface, defaultFinish } from "./surface-effects.js";
 import { Color } from "./lib/intersections.js";
@@ -61,6 +62,13 @@ export class GpuTracer {
       "oxideLo",
       "oxideHi",
       "oxideIOR",
+      "cubeMode",
+      "cubeIOR",
+      "cubeLo",
+      "cubeHi",
+      "cubeTint",
+      "hasFloor",
+      "caustics",
       "filmFace",
       "filmRim",
       "tanFov",
@@ -165,6 +173,14 @@ export class GpuTracer {
     gl.uniform3fv(u.oxideLo, section?.lo ?? [0, 0, 0]);
     gl.uniform3fv(u.oxideHi, section?.hi ?? [0, 0, 0]);
     gl.uniform1f(u.oxideIOR, silicaIOR);
+    const cube = scene.cube;
+    gl.uniform1i(u.hasFloor, Number(scene.floor !== false));
+    gl.uniform1i(u.cubeMode, cube ? ["wire", "glass", "epoxy", "water"].indexOf(cube.finish) + 1 : 0);
+    gl.uniform1f(u.cubeIOR, cube ? cubeFinishes[cube.finish].ior : 1);
+    gl.uniform3fv(u.cubeLo, cube?.lo ?? [0, 0, 0]);
+    gl.uniform3fv(u.cubeHi, cube?.hi ?? [0, 0, 0]);
+    gl.uniform3fv(u.cubeTint, new Color(cube?.tint ?? "#ffffff").toArray());
+    gl.uniform1f(u.caustics, cube?.caustics ?? 0);
     gl.uniform2fv(u.stackRange, scene.range || [0, 1]);
     gl.uniform3fv(u.filmFace, new Color(scene.finish?.face || defaultFinish.face).toArray());
     gl.uniform3fv(u.filmRim, new Color(scene.finish?.rim || defaultFinish.rim).toArray());

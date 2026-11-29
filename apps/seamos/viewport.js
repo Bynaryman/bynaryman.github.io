@@ -1,3 +1,5 @@
+import { CubePreview } from "./cube-preview.js";
+import { defaultCube, enclosureBounds, causticGLSL } from "./enclosure.js";
 import { defaultCut, cutVolume, wireStack, silicaIOR } from "./cutaway.js";
 import { cutFaces, nearestVia } from "./cut-faces.js";
 import { currentSize } from "./image-export.js";
@@ -8,7 +10,7 @@ import { webglAdapter } from "./webgl-adapter.js";
 import { PreviewEffect } from "./frame-effects.js";
 
 import { loadPanorama, OceanPreview } from "./ocean-preview.js";
-import { defaultSky, defaultWater, sunDirection, waterLevel } from "./bryce.js";
+import { defaultSky, defaultWater, sunDirection, skyKey, waterLevel } from "./bryce.js";
 
 export class Viewport {
   constructor(canvas, traced, onRenderState) {
@@ -40,6 +42,11 @@ export class Viewport {
     this.scan = { ...defaultScan };
     this.cut = { ...defaultCut };
     this.footprint = [10, 10];
+    this.cube = { ...defaultCube };
+    this.enclosure = new CubePreview();
+    this.enclosure.visible = false;
+    this.world.add(this.enclosure);
+    this.causticAmount = { value: 0 };
     this.clipPlane = new T.Plane();
     this.clipPlanes = [this.clipPlane];
     this.caps = new T.Group();
@@ -153,20 +160,21 @@ export class Viewport {
   }
   prepareOcean(sky = defaultSky) {
     this.panoramas ??= new Map();
-    let entry = this.panoramas.get(sky.file);
+    const key = skyKey(sky);
+    let entry = this.panoramas.get(key);
     if (!entry) {
       entry = {};
       entry.promise = loadPanorama(sky)
         .then((panorama) => (entry.data = panorama))
         .catch((error) => {
-          this.panoramas.delete(sky.file);
+          this.panoramas.delete(key);
           throw error;
         });
-      this.panoramas.set(sky.file, entry);
+      this.panoramas.set(key, entry);
     }
     return entry.promise;
   }
-  setSky(sky, panorama = this.panoramas?.get(sky.file)?.data) {
+  setSky(sky, panorama = this.panoramas?.get(skyKey(sky))?.data) {
     const changed = this.skyPixels !== panorama.pixels;
     if (!changed && sky.name === this.sky.name && sky.turn === this.sky.turn) return;
     this.sky = sky;
@@ -200,11 +208,25 @@ export class Viewport {
     this.ocean?.setWater(water);
     this.update();
   }
+  setCube(cube) {
+    this.cube = cube;
+    if (this.environment === "cube") {
+      this.syncCube();
+      this.update();
+    }
+  }
+  syncCube() {
+    this.cubeBounds = enclosureBounds(this.footprint, this.height, this.cube.size);
+    this.enclosure.configure(this.cube, this.cubeBounds);
+    this.causticAmount.value = this.environment === "cube" && this.cube.finish === "water" ? this.cube.caustics : 0;
+  }
   setEnvironment(name) {
     if (this.environment === name) return;
     this.environment = name;
     const ocean = name === "ocean";
-    this.floor.visible = !ocean;
+    this.floor.visible = name === "studio";
+    this.enclosure.visible = name === "cube";
+    this.syncCube();
     this.world.background = ocean ? null : this.studioBackground;
     if (this.ocean) {
       this.ocean.backdrop.visible = ocean;
@@ -263,14 +285,28 @@ export class Viewport {
       const filmAmount = { value: 0 };
       material.userData.filmAmount = filmAmount;
       material.onBeforeCompile = (shader) => {
+        shader.uniforms.causticAmount = this.causticAmount;
+        shader.vertexShader =
+          "varying vec3 casePoint;\n" +
+          shader.vertexShader.replace(
+            "#include <project_vertex>",
+            `#include <project_vertex>
+          vec4 caseLocal=vec4(transformed,1.);
+          #ifdef USE_INSTANCING
+            caseLocal=instanceMatrix*caseLocal;
+          #endif
+          casePoint=(modelMatrix*caseLocal).xyz;`
+          );
         Object.assign(shader.uniforms, { filmFace: this.filmFace, filmRim: this.filmRim, filmAmount });
         shader.fragmentShader =
-          "uniform vec3 filmFace,filmRim; uniform float filmAmount;\n" +
+          causticGLSL +
+          "\nvarying vec3 casePoint;uniform float causticAmount; uniform vec3 filmFace,filmRim; uniform float filmAmount;\n" +
           shader.fragmentShader.replace(
             "#include <normal_fragment_maps>",
             `#include <normal_fragment_maps>
           float grazing=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
           diffuseColor.rgb=mix(diffuseColor.rgb,mix(filmFace,filmRim,smoothstep(0.,1.,grazing)),filmAmount);
+          if(causticAmount>0.)diffuseColor.rgb+=vec3(.4,.75,.8)*causticAmount*caustic(casePoint);
         `
           );
       };
@@ -376,6 +412,7 @@ export class Viewport {
       mesh.scale.y = layer.thickness;
       mesh.material.thickness = layer.thickness * 1.2;
     }
+    if (this.environment === "cube") this.syncCube();
     this.applyVisibility();
   }
   apply(recompileMaterials = true) {
@@ -521,15 +558,33 @@ export class Viewport {
     this.camera.fov = view === "horizon" ? 38 : 29;
     this.camera.updateProjectionMatrix();
     const targetY = view === "horizon" ? (this.height || 1) * 0.48 + 0.55 : (this.height || 1) * 0.04;
-    const target = new T.Vector3(0, targetY, 0);
+    const cube = this.environment === "cube" ? this.cubeBounds : null;
+    const target = new T.Vector3(0, cube ? cube.y : targetY, 0);
     const dir =
       view === "top"
         ? new T.Vector3(0, 1, 0.0001)
         : view === "front"
           ? new T.Vector3(0, 0.12, 1)
           : new T.Vector3(1, view === "horizon" ? 0.225 : 0.98, 1.28);
-    const distance = this.fitDistance(this.camera.aspect) * (view === "horizon" ? 0.73 : 1);
-    this.camera.position.copy(target).addScaledVector(dir.normalize(), distance);
+    dir.normalize();
+    let distance = this.fitDistance(this.camera.aspect) * (view === "horizon" ? 0.73 : 1);
+    if (cube) {
+      const right = new T.Vector3(dir.z, 0, -dir.x).normalize(),
+        up = dir.clone().cross(right);
+      const slope = Math.tan((this.camera.fov * Math.PI) / 360),
+        half = cube.side / 2;
+      distance = 0;
+      for (const x of [-half, half])
+        for (const y of [-half, half])
+          for (const z of [-half, half]) {
+            const corner = new T.Vector3(x, y, z);
+            distance = Math.max(
+              distance,
+              corner.dot(dir) + (1.06 * Math.max(Math.abs(corner.dot(up)), Math.abs(corner.dot(right)) / this.camera.aspect)) / slope
+            );
+          }
+    }
+    this.camera.position.copy(target).addScaledVector(dir, distance);
     this.controls.target.copy(target);
     this.controls.update();
     this.update();
@@ -607,7 +662,7 @@ export class Viewport {
         this.renderer,
         this.world,
         camera,
-        this.scan.enabled,
+        this.scan.enabled || this.effect === "blueprint" || this.effect === "topography",
         stackRange(this.layers),
         this.section ? this.clipPlanes : null
       );
@@ -774,6 +829,8 @@ export class Viewport {
       aspect: camera.aspect,
       exposure: this.exposure,
       grid: this.grid.visible,
+      floor: this.environment === "studio" || this.environment === "ocean",
+      cube: this.environment === "cube" ? { ...this.cube, ...this.cubeBounds } : null,
       ocean: this.environment === "ocean",
       skyTurn: this.environment === "ocean" ? -this.sky.turn : 0,
       water: this.water,

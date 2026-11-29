@@ -1,6 +1,8 @@
 // The visual part of a shared view and of every movie keyframe uses the same
 // layout-relative format. Geometry and computed vertex colors stay in the viewport.
-import { sharedSky, sharedWater } from "./bryce.js";
+import { sharedSky, sharedWater, skyState } from "./bryce.js";
+import { defaultCube, readCube } from "./enclosure.js";
+import { imageEffects } from "./surface-effects.js";
 import { presets } from "./materials.js";
 
 const within = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
@@ -11,6 +13,13 @@ const oneOf = (v, list, base) => (list.includes(v) ? v : base);
 const types = ["metal", "glass", "matte", "iridescent"];
 const presetNames = presets.map((p) => p.id);
 
+export function readEnvironment(scene, base = "studio") {
+  return oneOf(
+    scene?.environment,
+    ["studio", "none", "cube", "ocean"],
+    presetNames.includes(scene?.preset) ? (scene.preset === "bryce" ? "ocean" : "studio") : base
+  );
+}
 export function readAppearance(value, base) {
   if (!value || typeof value !== "object") return base;
   const rows = new Map((Array.isArray(value.layers) ? value.layers : []).filter(Array.isArray).map((row) => [row[0], row]));
@@ -30,12 +39,14 @@ export function readAppearance(value, base) {
   });
   const hidden = new Set(layers.filter((row) => !row[1]).map((row) => row[0]));
   const peeled = [...new Set((Array.isArray(value.peeled) ? value.peeled : base.peeled).filter((key) => hidden.has(key)))];
-  const sky = Array.isArray(value.sky) ? sharedSky(value.sky[0], value.sky[1]) : null;
+  const sky = Array.isArray(value.sky) ? sharedSky(...value.sky.slice(0, 3)) : null;
   const cut = value.cut ?? {},
     finish = value.finish ?? {},
     scan = value.scan ?? {};
   return {
     preset: oneOf(value.preset, presetNames, base.preset),
+    environment: readEnvironment(value, base.environment),
+    cube: readCube(value.cube, base.cube ?? defaultCube),
     custom: bool(value.custom, base.custom),
     view: oneOf(value.view, ["perspective", "horizon", "front", "top", "cut"], base.view),
     layers,
@@ -47,7 +58,7 @@ export function readAppearance(value, base) {
       Object.entries(base.palette).map(([k, v]) => [k, value.palette?.[k] === null ? null : number(value.palette?.[k], 0, 1, v)])
     ),
     exposure: number(value.exposure, 0.35, 2, base.exposure),
-    effect: oneOf(value.effect, ["off", "ink", "blueprint"], base.effect),
+    effect: oneOf(value.effect, imageEffects, base.effect),
     grid: bool(value.grid, base.grid),
     cut: {
       enabled: bool(cut.enabled, base.cut.enabled),
@@ -68,7 +79,7 @@ export function readAppearance(value, base) {
       band: hex(scan.band, base.scan.band),
       trail: hex(scan.trail, base.scan.trail),
     },
-    sky: sky ? [sky.name, sky.turn] : base.sky,
+    sky: sky ? skyState(sky) : base.sky,
     water: value.water ? sharedWater(value.water) : base.water,
   };
 }
@@ -131,7 +142,16 @@ export function appearanceBetween(a, b, f, seconds = 0) {
       speed: mix(a.scan.speed, b.scan.speed, f),
       phase,
     },
-    sky: [a.sky[0], wrap(a.sky[1] + turnDelta(a.sky[1], b.sky[1]) * f)],
+    cube:
+      a.cube && b.cube
+        ? {
+            ...a.cube,
+            size: mix(a.cube.size, b.cube.size, f),
+            tint: color(a.cube.tint, b.cube.tint, f),
+            caustics: mix(a.cube.caustics, b.cube.caustics, f),
+          }
+        : a.cube,
+    sky: [a.sky[0], wrap(a.sky[1] + turnDelta(a.sky[1], b.sky[1]) * f), ...a.sky.slice(2)],
     water: waterBetween(a.water, b.water, f),
   };
 }

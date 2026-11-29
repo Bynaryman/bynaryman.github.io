@@ -1,3 +1,4 @@
+export const imageEffects = ["off", "ink", "blueprint", "topography", "duotone"];
 // The scan uses a byte of world-space height per pixel. Zero is background.
 export const defaultFinish = { allMetals: false, face: "#f29956", rim: "#9756ff" };
 export const defaultScan = { enabled: false, speed: 1, band: "#72faff", trail: "#9773ff" };

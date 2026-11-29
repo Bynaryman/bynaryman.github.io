@@ -6,7 +6,10 @@ precision highp sampler2D;
 uniform sampler2D nodes, primitives, vertices, instances, tints, materials, panorama, previous;
 uniform mat4 camera;
 uniform int cutAxis; // -1 for the open view, 0 or 2 for the horizontal layout axes
-uniform bool oxide, ultra;
+uniform bool oxide, ultra, hasFloor;
+uniform int cubeMode;
+uniform vec3 cubeLo,cubeHi,cubeTint;
+uniform float cubeIOR, caustics;
 uniform vec3 oxideLo, oxideHi;
 uniform float oxideIOR;
 uniform vec2 resolution, pixelOrigin, stackRange;
@@ -122,8 +125,8 @@ bool layerHit(Ray local, vec4 placement, int layer, bool shadow, float nearT, in
   return meshHit(local,int(placement.z),layer,shadow,nearT,best);
 }
 
-Hit oxideHit(Ray ray) {
-  vec3 inv=inverseDirection(ray.d), a=(oxideLo-ray.o)*inv,b=(oxideHi-ray.o)*inv;
+Hit boxSurface(Ray ray,vec3 lower,vec3 upper,int id) {
+  vec3 inv=inverseDirection(ray.d), a=(lower-ray.o)*inv,b=(upper-ray.o)*inv;
   vec3 lo=min(a,b),hi=max(a,b);
   float enter=max(lo.x,max(lo.y,lo.z)),leave=min(hi.x,min(hi.y,hi.z));
   if(leave<enter || leave<=eps) return Hit(farT,vec3(0),-1,0);
@@ -132,7 +135,7 @@ Hit oxideHit(Ray ray) {
   float t=outside?enter:leave;
   int axis=t==bounds.x?0:(t==bounds.y?1:2);
   vec3 n=vec3(0);n[axis]=sign(ray.d[axis])*(outside?-1.:1.);
-  return Hit(t,n,-3,0);
+  return Hit(t,n,id,0);
 }
 
 // Search only the retained half-space. At the cut plane a vertical probe
@@ -180,10 +183,23 @@ Hit nearest(Ray ray, bool shadow, float limit) {
   }
   if(best.layer==-1) best.t=farT;
   if(!shadow && oxide) {
-    Hit shell=oxideHit(ray);
+    Hit shell=boxSurface(ray,oxideLo,oxideHi,-3);
     if(shell.t+eps<best.t) best=shell;
   }
-  if(!shadow && ray.d.y<0.0) {
+  if(!shadow && cubeMode>0){
+    if(cubeMode==1){
+      float w=.003*(cubeHi.x-cubeLo.x);
+      for(int axis=0;axis<3;axis++)for(int i=0;i<4;i++){
+        vec3 lo=cubeLo,hi=cubeHi;
+        for(int j=1;j<=2;j++){
+          int k=(axis+j)%3;float center=(i & (1<<(j-1)))!=0?hi[k]:lo[k];
+          lo[k]=center-w;hi[k]=center+w;
+        }
+        Hit bar=boxSurface(ray,lo,hi,-4);if(bar.t<best.t)best=bar;
+      }
+    }else{Hit shell=boxSurface(ray,cubeLo,cubeHi,-4);if(shell.t<best.t)best=shell;}
+  }
+  if(!shadow && hasFloor && ray.d.y<0.0) {
     float t=(waterHeight-ray.o.y)/ray.d.y;
     if(t>eps && t<best.t) best=Hit(t,vec3(0,1,0),-2,0);
   }
@@ -220,19 +236,22 @@ vec3 seaNormal(vec2 p,float t) {
 vec3 trace(Ray ray) {
   vec3 sum=vec3(0), weight=vec3(1);
   bool primary=true;
-  for(int bounce=0;bounce<=((ultra?10:4)+(oxide?2:0));bounce++) {
+  for(int bounce=0;bounce<=((ultra?10:4)+(oxide?2:0)+(cubeMode>0?2:0));bounce++) {
     Hit hit=nearest(ray,false,farT);
     if(hit.layer==-1) return sum+weight*environment(ray.d);
     vec3 point=ray.o+ray.d*hit.t;
     if(primary && hit.layer>=0) firstHeight=1.+round(254.*clamp((point.y-stackRange.x)*stackRange.y,0.,1.));
-    if(hit.layer==-3) {
+    if(hit.layer==-4 && cubeMode==1)return sum+weight*cubeTint*(.55+.7*abs(dot(hit.normal,normalize(sun))));
+    if(hit.layer==-3 || hit.layer==-4) {
+      float ior=hit.layer==-4?cubeIOR:oxideIOR/cubeIOR;
       bool entering=dot(ray.d,hit.normal)<0.;
       vec3 n=entering?hit.normal:-hit.normal;
-      float f0=pow((oxideIOR-1.)/(oxideIOR+1.),2.);
+      float f0=pow((ior-1.)/(ior+1.),2.);
       float f=f0+(1.-f0)*pow(1.-clamp(-dot(ray.d,n),0.,1.),5.);
-      vec3 transmitted=refract(ray.d,n,entering?1./oxideIOR:oxideIOR);
+      vec3 transmitted=refract(ray.d,n,entering?1./ior:ior);
       bool pass=dot(transmitted,transmitted)>0. && random01()>f;
       if(!pass) primary=false;
+      else if(hit.layer==-4) weight*=mix(vec3(1.),cubeTint,cubeMode==3?.48:.15);
       ray=Ray(point+n*(pass?-4.*eps:4.*eps),pass?transmitted:reflect(ray.d,n));
       continue;
     }
@@ -271,13 +290,17 @@ vec3 trace(Ray ray) {
     vec3 c=useTints ? entry(tints,hit.tint).rgb : colorType.rgb;
     float cosine=clamp(-dot(n,ray.d),0.0,1.0);
     if(finish.w>0.5) c=mix(c,mix(filmFace,filmRim,smoothstep(0.,1.,1.-cosine)),0.82);
+    if(cubeMode==4){
+      vec2 q=point.xz*2.8+point.y*vec2(.42,-.31);
+      c+=vec3(.4,.75,.8)*caustics*exp(-8.*abs(sin(q.x+.8*sin(q.y))+.78*sin(q.y+.7*cos(q.x*1.17))));
+    }
     float direct=max(0.0,dot(n,light))*visibility*1.1;
     vec3 local=ocean ? c*(0.26*ambient+direct*sunlight) : c*(0.26*ambient+direct)*vec3(1,0.96,0.89);
     bool glass=colorType.w==2.0;
     float metal=finish.y;
     if(!glass && metal<0.005) return sum+weight*local;
     vec3 adjacent=point+hit.normal*(8.*eps);
-    float surrounding=oxide && all(greaterThan(adjacent,oxideLo)) && all(lessThan(adjacent,oxideHi)) ? oxideIOR : 1.;
+    float surrounding=oxide && all(greaterThan(adjacent,oxideLo)) && all(lessThan(adjacent,oxideHi)) ? oxideIOR : cubeIOR;
     float relative=finish.z/surrounding;
     float f0=pow((relative-1.0)/(relative+1.0),2.0);
     float fres=f0+(1.0-f0)*pow(1.0-cosine,5.0);

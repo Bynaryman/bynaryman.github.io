@@ -1,12 +1,14 @@
-import { readAppearance } from "./scene-state.js";
+import { presetGallery } from "./preset-gallery.js";
+import { environmentPanel } from "./environment-panel.js";
+import { readAppearance, readEnvironment } from "./scene-state.js";
 import { exportFrameGuide } from "./export-frame.js";
 import { moviePanel } from "./movie.js";
 import { defaultCut, hasWiring } from "./cutaway.js";
 import { currentSize, renderImage } from "./image-export.js";
-import { defaultFinish, defaultScan } from "./surface-effects.js";
+import { defaultFinish, defaultScan, imageEffects } from "./surface-effects.js";
 import { icon } from "./icons.js";
 import { presets, makeLayers, applyPreset, randomMaterial, randomPalette, randomBaseColor, randomEffectColors } from "./materials.js";
-import { defaultSky, defaultWater, randomSky, randomWater, sharedSky } from "./bryce.js";
+import { defaultWater, sharedSky, skyState, skyKey } from "./bryce.js";
 import { layoutByteLimit, readView, remoteFile, viewLink } from "./share-view.js";
 import { logicType } from "./logic-types.js";
 import { colorLayout, shuffleColorOffset } from "./cell-colors.js";
@@ -96,66 +98,14 @@ function updateMaterials() {
   renderLayers();
   renderPresets();
 }
-function variedBryce() {
-  return vp.environment === "ocean" && (vp.sky !== defaultSky || vp.water !== defaultWater);
-}
-function showEnvironment() {
-  movie.sync();
-  $("bryce-variations").hidden = vp.environment !== "ocean";
-  $("sky-name").value = vp.sky.name;
-  $("water-name").value = vp.water.name;
-}
-let presetRequest = 0,
-  skyRequest = 0;
-let studioView, studioSpacing;
-async function selectPreset(p, active = () => true) {
-  const ticket = ++presetRequest;
-  ++skyRequest;
-  let panorama;
-  const ocean = p.environment === "ocean";
-  if (ocean) {
-    try {
-      panorama = await vp.prepareOcean();
-    } catch {
-      if (ticket === presetRequest && active()) notice("Could not load the Bryce sky. Select Bryce to retry.");
-      return;
-    }
-  }
-  if (ticket !== presetRequest || !active() || vp.movieActive) return;
-  const wasOcean = vp.environment === "ocean";
-  if (ocean && !wasOcean) {
-    studioSpacing = vp.spacing;
-    vp.spacing = 42;
-  } else if (!ocean && wasOcean) vp.spacing = studioSpacing ?? 8;
-  updateSceneInputs();
+const environment = environmentPanel(vp, movie, notice, showRange);
+presetGallery();
+function selectPreset(p) {
+  if (vp.movieActive) return;
   preset = p;
   custom = false;
   applyPreset(layers, p);
-  if (ocean) {
-    vp.setSky(defaultSky, panorama);
-    vp.setWater(defaultWater);
-  }
-  vp.setEnvironment(ocean ? "ocean" : "studio");
-  showEnvironment();
   vp.apply();
-  if (ocean && !wasOcean) {
-    studioView = { name: $("view").value, fov: vp.camera.fov, position: vp.camera.position.clone(), target: vp.controls.target.clone() };
-    $("view").value = "horizon";
-    vp.setView("horizon");
-  } else if (!ocean && wasOcean) {
-    $("view").value = studioView?.name || "perspective";
-    if (studioView) {
-      vp.camera.fov = studioView.fov;
-      vp.camera.updateProjectionMatrix();
-      vp.camera.position.copy(studioView.position);
-      vp.controls.target.copy(studioView.target);
-      vp.controls.update();
-    } else vp.setView($("view").value);
-    studioView = null;
-  }
-  $("grid").disabled = ocean;
-  $("grid").title = ocean ? "Grid is available on the studio floor" : "Toggle grid";
-  $("grid").setAttribute("aria-pressed", String(!ocean && vp.grid.visible));
   syncMaterial();
   renderLayers();
   renderPresets();
@@ -165,7 +115,7 @@ function renderPresets() {
     ...presets.map((p) => {
       const btn = document.createElement("button");
       btn.className = "preset";
-      btn.setAttribute("aria-pressed", String(p === preset && !custom && !variedBryce()));
+      btn.setAttribute("aria-pressed", String(p === preset && !custom));
       const image = document.createElement("img");
       image.src = "./assets/" + p.id + ".webp";
       image.alt = "";
@@ -394,10 +344,10 @@ function install(mesh, file, cellChange) {
   $("stats").textContent = fmt.format(layers.length) + " layers · " + fmt.format(layers.reduce((sum, l) => sum + l.count, 0)) + " polygons";
   $("dimensions").textContent = fmt.format(mesh.width) + " × " + fmt.format(mesh.height) + " µm";
   if (!cellChange) switchTab("material");
-  studioView = null;
   vp.setLayout(layers, mesh.width, mesh.height, mesh.cellNames.some((n) => n.startsWith("sky130_")) && hasWiring(layers));
   syncCut();
   movie.restore();
+  environment.show();
   showMode();
   updateColorMode();
   $("view").value = vp.environment === "ocean" ? "horizon" : "perspective";
@@ -608,24 +558,6 @@ function peelWheel(e) {
   wheelDelta = 0;
 }
 for (const id of ["layer-wheel", "viewport"]) $(id).addEventListener("wheel", peelWheel, { passive: false, capture: true });
-$("shuffle-sky").onclick = async () => {
-  const ticket = ++skyRequest,
-    next = randomSky(vp.sky);
-  try {
-    const panorama = await vp.prepareOcean(next);
-    if (ticket !== skyRequest || vp.environment !== "ocean" || vp.movieActive) return;
-    vp.setSky(next, panorama);
-    showEnvironment();
-    renderPresets();
-  } catch {
-    if (ticket === skyRequest) notice("Could not load this sky. Shuffle again to retry.");
-  }
-};
-$("shuffle-water").onclick = () => {
-  vp.setWater(randomWater(vp.water));
-  showEnvironment();
-  renderPresets();
-};
 for (const id of ["surface", "color", "rough", "property"])
   $(id).oninput = () => {
     if (!layers.length) return;
@@ -849,7 +781,7 @@ $("export-form").onsubmit = async (e) => {
   exporting = job;
   exportBusy(true);
   const fmt = $("export-format").value;
-  const name = (currentFile?.name.replace(/\.[^.]+$/, "") || "layout") + "-" + (custom ? "custom" : variedBryce() ? "bryce-variant" : preset.id);
+  const name = (currentFile?.name.replace(/\.[^.]+$/, "") || "layout") + "-" + (custom ? "custom" : preset.id);
   $("export-status").textContent = "Rendering image…";
   try {
     const blob = await renderImage(
@@ -925,7 +857,9 @@ function captureAppearance() {
     scan: { ...vp.scan, phase: vp.scanPosition() },
     grid: vp.grid.visible,
     view: $("view").value,
-    sky: [vp.sky.name, vp.sky.turn],
+    environment: vp.environment,
+    cube: { ...vp.cube },
+    sky: skyState(vp.sky),
     water: vp.water === defaultWater ? defaultWater : structuredClone(vp.water),
   };
 }
@@ -950,12 +884,13 @@ const sameFields = (a, b) => Object.keys(a).every((k) => a[k] === b[k]);
 function applyAppearance(s) {
   preset = presets.find((p) => p.id === s.preset);
   custom = s.custom;
-  const ocean = preset.environment === "ocean";
+  const ocean = s.environment === "ocean";
   const sky = sharedSky(...s.sky);
   if (ocean) vp.setSky(sky);
   else vp.sky = sky;
   if (vp.water !== s.water) vp.setWater(s.water);
-  vp.setEnvironment(ocean ? "ocean" : "studio");
+  if (!sameFields(s.cube, vp.cube)) vp.setCube(s.cube);
+  vp.setEnvironment(s.environment);
   let materialsChanged = false,
     materialTypesChanged = false,
     visibilityChanged = false;
@@ -987,8 +922,7 @@ function applyAppearance(s) {
   vp.setDisplay(s.exposure, vp.denoise, s.effect);
 }
 function showAppearance(s) {
-  ++presetRequest;
-  ++skyRequest;
+  environment.cancel();
   peeled = [...s.peeled];
   const revealed = new Set(s.peReveal);
   peReveal = $("pe-option").disabled
@@ -1001,16 +935,12 @@ function showAppearance(s) {
   $("view").value = s.view;
   $("exposure").value = vp.exposure;
   $("effect").value = vp.effect;
-  const ocean = vp.environment === "ocean";
-  $("grid").disabled = ocean;
-  $("grid").title = ocean ? "Grid is available on the studio floor" : "Toggle grid";
-  $("grid").setAttribute("aria-pressed", String(!ocean && vp.grid.visible));
   updateSceneInputs();
   syncLighting();
   syncCut();
   syncMaterial();
   showColorMode();
-  showEnvironment();
+  environment.show();
   renderPresets();
   renderLayers();
 }
@@ -1125,10 +1055,18 @@ async function openInitial() {
     const { state, file } = await readView(url);
     if (request !== id) return;
     const p = presets.find((p) => p.id === (state?.preset || url.searchParams.get("preset")));
-    if (p) await selectPreset(p, () => request === id);
+    if (p) selectPreset(p);
+    const env = readEnvironment(state ?? { environment: url.searchParams.get("environment"), preset: p?.id });
+    if (!state && p?.id === "bryce" && env === "ocean") vp.spacing = 42;
+    const initialSky = state?.sky;
+    await environment.choose(
+      env,
+      sharedSky(...(Array.isArray(initialSky) ? initialSky.slice(0, 3) : [url.searchParams.get("sky")])),
+      () => request === id
+    );
     if (request !== id) return;
     const effect = url.searchParams.get("effect");
-    if (!state && ["ink", "blueprint", "off"].includes(effect)) {
+    if (!state && imageEffects.includes(effect)) {
       $("effect").value = effect;
       updateDisplay();
     }
@@ -1136,13 +1074,13 @@ async function openInitial() {
       const scenes = [state, ...(Array.isArray(state.movie?.keys) ? state.movie.keys.map((k) => k?.scene) : [])];
       const skies = new Map();
       for (const scene of scenes) {
-        const environment = presets.find((item) => item.id === scene?.preset) ?? preset;
-        if (environment.environment !== "ocean") continue;
+        if (readEnvironment(scene, env) !== "ocean") continue;
         const savedSky = scene?.sky ?? state.sky;
-        const sky = sharedSky(...(Array.isArray(savedSky) ? savedSky.slice(0, 2) : []));
-        skies.set(sky.file, sky);
+        const sky = sharedSky(...(Array.isArray(savedSky) ? savedSky.slice(0, 3) : []));
+        skies.set(skyKey(sky), sky);
       }
-      await Promise.all([...skies.values()].map((sky) => vp.prepareOcean(sky)));
+      const unique = [...skies.values()];
+      for (let i = 0; i < unique.length && request === id; i += 2) await Promise.all(unique.slice(i, i + 2).map((sky) => vp.prepareOcean(sky)));
       if (request !== id) return;
     }
     if (!state) {
