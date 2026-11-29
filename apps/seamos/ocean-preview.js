@@ -1,5 +1,29 @@
 import * as T from "./lib/graphics.js";
+import { nightGLSL } from "./night-sky.js";
 import { defaultWater, waterLevel } from "./bryce.js";
+
+let lunarPixels;
+function loadMoon() {
+  if (!lunarPixels) {
+    const image = new Image();
+    image.src = new URL("./assets/lunar-nearside.webp", import.meta.url).href;
+    lunarPixels = image
+      .decode()
+      .then(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      })
+      .catch((error) => {
+        lunarPixels = null;
+        throw error;
+      });
+  }
+  return lunarPixels;
+}
 
 // Decode the same panorama for both renderers. Only send the CPU copy when
 // a trace worker actually needs it.
@@ -7,17 +31,13 @@ export async function loadPanorama(sky) {
   if (sky.lab) {
     const worker = new Worker(new URL("./sky-worker.js", import.meta.url), { type: "module" });
     try {
-      const { width, height, pixels } = await new Promise((resolve, reject) => {
+      const moon = sky.lab.night && sky.lab.moon ? await loadMoon() : null;
+      const { pixels, width, height, night, lighting } = await new Promise((resolve, reject) => {
         worker.onmessage = ({ data }) => resolve(data);
         worker.onerror = () => reject(new Error("Could not generate atmosphere."));
-        worker.postMessage(sky.lab);
+        worker.postMessage({ lab: sky.lab, moon });
       });
-      const image = document.createElement("canvas");
-      image.width = width;
-      image.height = height;
-      const data = new ImageData(pixels, width, height);
-      image.getContext("2d").putImageData(data, 0, 0);
-      return { image, pixels: data };
+      return { pixels: new ImageData(pixels, width, height), night, lighting };
     } finally {
       worker.terminate();
     }
@@ -36,13 +56,16 @@ export async function loadPanorama(sky) {
 const fragmentShader = `
 uniform sampler2D panorama, mirrorImage;
 uniform vec4 bands[4];
-uniform float skyTurn,waveTime;
+uniform float skyTurn,waveTime,skyPixel;
+${nightGLSL}
 uniform vec3 waterTint;
 uniform mat4 inverseProjection, cameraWorld, mirrorVP;
 varying vec2 clipXY;
 vec3 sky(vec3 d){
-  vec2 uv=vec2(atan(d.z,d.x)*0.159154943+0.5+skyTurn,asin(clamp(d.y,-1.0,1.0))*0.318309886+0.5);
-  return texture2D(panorama,uv).rgb;
+  float lat=asin(clamp(d.y,-1.0,1.0));
+  vec2 uv=vec2(atan(d.z,d.x)*0.159154943+0.5+skyTurn,lat*0.318309886+0.5);
+  vec4 air=texture2D(panorama,uv);
+  return nightLight(air.rgb,uv.x,lat,skyPixel,air.a);
 }
 void main(){
   vec4 eye=inverseProjection*vec4(clipXY,1.0,1.0);
@@ -83,11 +106,14 @@ void main(){
 
 // A full-screen plane intersection has no mesh edge and no far-clip horizon.
 export class OceanPreview {
-  constructor(image) {
+  constructor(panorama) {
     this.mirror = new T.PerspectiveCamera();
     this.target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType });
     this.uniforms = {
       panorama: { value: null },
+      nightMap: { value: null },
+      nightSettings: { value: new T.Vector3() },
+      skyPixel: { value: 0.001 },
       bands: { value: new Float32Array(16) },
       skyTurn: { value: 0 },
       waveTime: { value: 0 },
@@ -97,7 +123,7 @@ export class OceanPreview {
       cameraWorld: { value: new T.Matrix4() },
       mirrorVP: { value: new T.Matrix4() },
     };
-    this.setPanorama(image);
+    this.setPanorama(panorama);
     this.setWater(defaultWater);
     const material = new T.ShaderMaterial({
       uniforms: this.uniforms,
@@ -112,14 +138,31 @@ export class OceanPreview {
     this.size = new T.Vector2();
     this.direction = new T.Vector3();
   }
-  setPanorama(image) {
-    this.sky?.dispose();
-    this.sky = new T.Texture(image);
-    this.sky.mapping = T.EquirectangularReflectionMapping;
-    this.sky.colorSpace = T.SRGBColorSpace;
-    this.sky.wrapS = T.RepeatWrapping;
-    this.sky.needsUpdate = true;
-    this.uniforms.panorama.value = this.sky;
+  setPanorama({ image, pixels, night, lighting }) {
+    if (this.sky !== this.uniforms.panorama.value) this.sky?.dispose();
+    this.uniforms.panorama.value?.dispose();
+    this.uniforms.nightMap.value?.dispose();
+    const stars = night ? new T.Texture(new ImageData(new Uint8ClampedArray(night.data.buffer), night.width, night.height)) : null;
+    if (stars) {
+      stars.flipY = false;
+      stars.needsUpdate = true;
+    }
+    this.uniforms.nightMap.value = stars;
+    this.uniforms.nightSettings.value.fromArray(night?.settings ?? [0, 0, -1]);
+    // Cloud transmission occupies alpha. Keep the original RGB even under opaque clouds.
+    const air = new T.Texture(image ?? pixels);
+    air.mapping = T.EquirectangularReflectionMapping;
+    air.colorSpace = T.SRGBColorSpace;
+    air.wrapS = T.RepeatWrapping;
+    air.needsUpdate = true;
+    this.uniforms.panorama.value = air;
+    this.sky = lighting ? new T.Texture(lighting) : air;
+    if (lighting) {
+      this.sky.mapping = T.EquirectangularReflectionMapping;
+      this.sky.colorSpace = T.SRGBColorSpace;
+      this.sky.wrapS = T.RepeatWrapping;
+      this.sky.needsUpdate = true;
+    }
   }
   setWater(water) {
     this.uniforms.bands.value.set(water.bands.flatMap((b) => [b.x, b.z, b.amplitude, b.phase]));
@@ -138,6 +181,7 @@ export class OceanPreview {
     mirror.lookAt(this.direction.add(mirror.position));
     mirror.updateMatrixWorld();
     renderer.getDrawingBufferSize(this.size);
+    this.uniforms.skyPixel.value = (2 * camera.projectionMatrixInverse.elements[5]) / this.size.y;
     this.target.setSize(Math.max(1, Math.round(this.size.x * 0.75)), Math.max(1, Math.round(this.size.y * 0.75)));
     this.uniforms.mirrorVP.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
     this.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);

@@ -41,6 +41,7 @@ vec4 entry(sampler2D data, int id) {
 }
 
 #include <ground_grid>
+#include <night_sky>
 
 struct Ray { vec3 o; vec3 d; };
 struct Hit { float t; vec3 normal; int layer; int tint; };
@@ -226,8 +227,10 @@ float panel(vec2 p, vec2 center, vec2 size) {
 }
 vec3 environment(vec3 d) {
   if(ocean) {
-    vec2 uv=vec2(fract(atan(d.z,d.x)/(2.0*pi)+0.5+skyTurn),0.5-asin(clamp(d.y,-1.0,1.0))/pi);
-    return textureLod(panorama,uv,0.0).rgb;
+    float lat=asin(clamp(d.y,-1.0,1.0));
+    vec2 uv=vec2(fract(atan(d.z,d.x)/(2.0*pi)+0.5+skyTurn),0.5-lat/pi);
+    vec4 air=textureLod(panorama,uv,0.0);
+    return nightLight(air.rgb,uv.x,lat,2.*tanFov/resolution.y,air.a);
   }
   float upper=0.16+0.3*max(d.y,0.0);
   float angle=2.*pi*skyTurn;

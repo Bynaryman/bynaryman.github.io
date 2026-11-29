@@ -128,7 +128,7 @@ function studio(d, scene) {
 }
 function trace(origin, dir, scene, depth, heights, pixel) {
   const hit = nearest(origin, dir, scene);
-  if (!hit) return scene.ocean ? sampleSky(panorama, dir, scene.skyTurn) : studio(dir, scene);
+  if (!hit) return scene.ocean ? sampleSky(panorama, dir, scene.skyTurn, scene.skyPixel) : studio(dir, scene);
   if (hit.gridBand) return hit.gridBand === 2 ? scene.groundInk : scene.groundBase;
   const point = origin.clone().addScaledVector(dir, hit.distance);
   if (hit.board) {
@@ -158,7 +158,7 @@ function trace(origin, dir, scene, depth, heights, pixel) {
           .multiplyScalar(eta)
           .addScaledVector(n, eta * cos - Math.sqrt(k))
       : dir.clone().reflect(n);
-    if (depth >= limit) return scene.ocean ? sampleSky(panorama, next, scene.skyTurn) : studio(next, scene);
+    if (depth >= limit) return scene.ocean ? sampleSky(panorama, next, scene.skyTurn, scene.skyPixel) : studio(next, scene);
     const rgb = trace(point.addScaledVector(n, (pass ? -4 : 4) * epsilon), next, scene, depth + 1, pass ? heights : null, pixel);
     return pass && hit.cube ? rgb.map((v, i) => v * (1 - scene.cube.dye * (1 - scene.cube.rgb[i]))) : rgb;
   }
@@ -170,10 +170,10 @@ function trace(origin, dir, scene, depth, heights, pixel) {
     const reflection =
       depth < limit
         ? trace(point.clone().addScaledVector(hit.normal, epsilon * 4), reflected, scene, depth + 1)
-        : sampleSky(panorama, reflected, scene.skyTurn);
+        : sampleSky(panorama, reflected, scene.skyTurn, scene.skyPixel);
     const fresnel = 0.17 + 0.83 * (1 - clamp(-dir.dot(normal), 0, 1)) ** 5;
     const haze = 1 - Math.exp(-hit.distance * 0.00085);
-    const horizon = sampleSky(panorama, new Vector3(dir.x, 0.0001, dir.z).normalize(), scene.skyTurn);
+    const horizon = sampleSky(panorama, new Vector3(dir.x, 0.0001, dir.z).normalize(), scene.skyTurn, scene.skyPixel);
     return scene.water.color.map((base, i) => (base * (1 - fresnel) + reflection[i] * fresnel) * (1 - haze) + horizon[i] * haze);
   }
   const n = hit.normal.clone();
@@ -255,7 +255,7 @@ function trace(origin, dir, scene, depth, heights, pixel) {
     depth < limit
       ? trace(point.clone().addScaledVector(n, (transmit ? -1 : 1) * epsilon * 4), next, scene, depth + 1)
       : scene.ocean
-        ? sampleSky(panorama, next, scene.skyTurn)
+        ? sampleSky(panorama, next, scene.skyTurn, scene.skyPixel)
         : studio(next, scene);
   const color = [c.r, c.g, c.b];
   if (glass) return secondary.map((x, i) => x * (transmit ? 0.68 + 0.32 * color[i] : 1));
@@ -319,6 +319,7 @@ async function render(scene) {
       accum = new Float32Array(width * height * 3);
       heights = new Uint8Array(width * height);
     }
+    scene.skyPixel = (2 * tan) / (scene.tile?.fullHeight ?? height);
     for (let y = 0; y < height; y++) {
       if (y % 6 === 0) {
         await pause();

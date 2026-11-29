@@ -181,11 +181,12 @@ export class Viewport {
     this.sky = sky;
     if (changed) {
       this.skyPixels = panorama.pixels;
+      this.nightSky = panorama.night;
       this.workerHasSky = false;
       if (this.renderer) {
-        if (this.ocean) this.ocean.setPanorama(panorama.image);
+        if (this.ocean) this.ocean.setPanorama(panorama);
         else {
-          this.ocean = new OceanPreview(panorama.image);
+          this.ocean = new OceanPreview(panorama);
           this.ocean.setWater(this.water);
           this.ocean.backdrop.visible = this.environment === "ocean";
           this.world.add(this.ocean.backdrop);
@@ -819,7 +820,7 @@ export class Viewport {
   }
   sendSky(worker) {
     const { data: pixels, width, height } = this.skyPixels;
-    worker.postMessage({ type: "panorama", sky: { pixels, width, height } });
+    worker.postMessage({ type: "panorama", sky: { pixels, width, height, night: this.nightSky } });
   }
   geometryWorker() {
     const worker = new Worker(new URL("./trace-worker.js", import.meta.url), { type: "module" });
