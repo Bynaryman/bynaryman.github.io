@@ -524,6 +524,7 @@ select {
 }
 .panel-title {
   justify-content: flex-start;
+  flex-wrap: wrap;
 }
 .tabs,
 .segmented {
@@ -778,21 +779,33 @@ select {
   height: 13px;
 }
 @media (min-width: 691px) {
-  html {
+  body {
+    display: grid;
+    height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .workspace {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .inspector,
+  .work-area {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .inspector {
+    align-self: stretch;
     scrollbar-gutter: stable;
   }
-  /* Folding either column must preserve the camera and the sampled image. */
-  .viewport-panel,
-  #viewport {
+  .viewport-panel {
+    flex: 1 0 auto;
+  }
+  .work-area > .library {
     flex: none;
   }
   #viewport {
-    height: calc(100dvh - 25rem);
-  }
-}
-@media (min-width: 691px) and (max-width: 850px) {
-  #viewport {
-    height: calc(100dvh - 30rem);
+    min-height: min(220px, 45dvh);
   }
 }
 @media (max-width: 1100px) {
@@ -1383,11 +1396,6 @@ html:not([data-inspector="advanced"]) .advanced-only {
   align-items: center;
   gap: 8px;
   margin-top: 10px;
-}
-@media (min-width: 691px) {
-  html[data-gallery-space="wide"] #viewport {
-    height: max(375px, calc(100dvh - 13rem));
-  }
 }
 @media (max-width: 690px) {
   html[data-gallery-space="wide"] #viewport {
