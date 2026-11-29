@@ -1,6 +1,6 @@
 import { defaultHeatmap, heatmapBytes } from "./heatmap.js";
 import { shapeGLSL } from "./shape-effects.js";
-import { imageEffects } from "./surface-effects.js";
+import { colorEffects, effectSettings } from "./view-effects.js";
 // Differences between neighboring pixels reveal mask boundaries at a fixed
 // screen-space cost. Work on the displayed colors, including glass and ocean.
 import { Texture, WebGLRenderTarget, Scene, PlaneGeometry, Mesh, ShaderMaterial, Vector2, Vector3, Color, DoubleSide } from "./lib/graphics.js";
@@ -49,11 +49,25 @@ export class PreviewEffect {
         }`,
     });
     this.scene = new Scene();
+    const vertexShader = "varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}";
+    this.shapeMaterial = new ShaderMaterial({
+      uniforms: { heights: { value: this.heightTarget.texture }, relief: { value: false }, technical: { value: false } },
+      vertexShader,
+      fragmentShader: `
+        uniform sampler2D heights; uniform bool relief,technical;
+        ${shapeGLSL}
+        void main(){gl_FragColor=vec4(shapeColor(ivec2(gl_FragCoord.xy),relief,technical),1.);}`,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
     this.material = new ShaderMaterial({
       uniforms: {
         frame: { value: this.target.texture },
         stepUV: { value: new Vector2() },
         style: { value: 0 },
+        ink: { value: false },
+        shaped: { value: false },
         ramp: { value: null },
         heights: { value: this.heightTarget.texture },
         scanning: { value: false },
@@ -61,33 +75,31 @@ export class PreviewEffect {
         band: { value: new Color() },
         trail: { value: new Color() },
       },
-      vertexShader: "varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}",
+      vertexShader,
       fragmentShader: `
-        varying vec2 coord; uniform sampler2D frame; uniform vec2 stepUV; uniform int style; uniform bool scanning;
+        varying vec2 coord; uniform sampler2D frame; uniform vec2 stepUV; uniform int style; uniform bool scanning,ink,shaped;
         uniform sampler2D heights,ramp; uniform float center; uniform vec3 band,trail;
-        ${shapeGLSL}
+        const int BLUEPRINT=${colorEffects.indexOf("blueprint")}, TOPOGRAPHY=${colorEffects.indexOf("topography")}, DUOTONE=${colorEffects.indexOf(
+          "duotone"
+        )};
         void main(){
-          vec3 rgb;
-          if(style==5 || style==6){
-            rgb=shapeColor(ivec2(gl_FragCoord.xy),style==6);
-          }else{
           vec3 c=texture2D(frame,coord).rgb;
           float edge=0.;
-          if(style==1 || style==2){
+          if(ink || style==BLUEPRINT){
           vec3 dx=texture2D(frame,coord+vec2(stepUV.x,0.)).rgb-texture2D(frame,coord-vec2(stepUV.x,0.)).rgb;
           vec3 dy=texture2D(frame,coord+vec2(0.,stepUV.y)).rgb-texture2D(frame,coord-vec2(0.,stepUV.y)).rgb;
           vec3 d=max(abs(dx),abs(dy)); edge=smoothstep(0.045,0.38,max(d.r,max(d.g,d.b)));
           }
           float light=dot(c,vec3(0.2126,0.7152,0.0722));
-          rgb=c;
-          if(style==1)rgb*=1.-.85*edge;
-          if(style==4)rgb=mix(vec3(19,25,61),vec3(255,189,117),smoothstep(0.,1.,light))/255.;
-          if(style==2 || style==3){
+          vec3 rgb=c;
+          if(style==DUOTONE)rgb=mix(vec3(19,25,61),vec3(255,189,117),smoothstep(0.,1.,light))/255.;
+          if(style==BLUEPRINT || style==TOPOGRAPHY){
             float h=texture2D(heights,coord).r;
             vec2 u=vec2(stepUV.x,0.), v=vec2(0.,stepUV.y);
             float boundary=min(1.,max(abs(texture2D(heights,coord+u).r-texture2D(heights,coord-u).r),
               abs(texture2D(heights,coord+v).r-texture2D(heights,coord-v).r))*255./12.);
-            if(style==2){
+            if(ink)edge=max(edge,boundary);
+            if(style==BLUEPRINT){
               vec2 px=floor(vec2(gl_FragCoord.x,1./stepUV.y-gl_FragCoord.y));
               float paper=min(mod(px.x,20.),mod(px.y,20.))<.5?7.:0.;
               vec3 fill=vec3(7,27,58)+vec3(.3,.75,1.)*(h*34.+paper+18.*light);
@@ -96,10 +108,10 @@ export class PreviewEffect {
               rgb=mix(fill,vec3(156,235,255),max(edge*(h==0.?.26:.34),contour))/255.;
             }else{
               vec3 tint=texelFetch(ramp,ivec2(int(floor(h*255.+.5)),0),0).rgb;
-              rgb=h>0.?tint*(.88+.12*light)*(1.-.18*boundary):(vec3(15,21,27)+26.*light)/255.;
+              rgb=h>0.?tint*(shaped?.3+.7*light:.88+.12*light)*(1.-.18*boundary):(vec3(15,21,27)+26.*light)/255.;
             }
           }
-          }
+          if(ink)rgb*=1.-.85*edge;
           if(scanning) {
             float id=texelFetch(heights,ivec2(gl_FragCoord.xy),0).r*255.;
             if(id>0.5){
@@ -116,9 +128,9 @@ export class PreviewEffect {
       depthWrite: false,
       toneMapped: false,
     });
-    const quad = new Mesh(new PlaneGeometry(2, 2), this.material);
-    quad.frustumCulled = false;
-    this.scene.add(quad);
+    this.quad = new Mesh(new PlaneGeometry(2, 2), this.material);
+    this.quad.frustumCulled = false;
+    this.scene.add(this.quad);
   }
   captureColor(renderer) {
     const { width, height } = renderer.domElement;
@@ -133,6 +145,7 @@ export class PreviewEffect {
     this.material.uniforms.stepUV.value.set(1 / width, 1 / height);
     this.heightMaterial.uniforms.focus.value = focus;
     this.heightTarget.setSize(width, height);
+    this.shapeDirty = true;
     const background = world.background,
       override = world.overrideMaterial,
       mask = camera.layers.mask;
@@ -163,7 +176,31 @@ export class PreviewEffect {
   }
   draw(renderer, camera, effect, scan, phase, heatmap = defaultHeatmap) {
     const u = this.material.uniforms;
-    if (effect === "topography" && this.heatmap !== heatmap) {
+    const { color, relief, technical, ink } = effectSettings(effect);
+    const shaped = relief || technical;
+    if (shaped) {
+      this.shapeTarget ??= new WebGLRenderTarget(1, 1, { depthBuffer: false });
+      const shading = this.shapeMaterial.uniforms;
+      if (this.shapeDirty || shading.relief.value !== relief || shading.technical.value !== technical) {
+        this.shapeTarget.setSize(this.heightTarget.width, this.heightTarget.height);
+        shading.relief.value = relief;
+        shading.technical.value = technical;
+        const destination = renderer.getRenderTarget();
+        try {
+          this.quad.material = this.shapeMaterial;
+          renderer.setRenderTarget(this.shapeTarget);
+          renderer.render(this.scene, camera);
+          this.shapeDirty = false;
+        } finally {
+          renderer.setRenderTarget(destination);
+          this.quad.material = this.material;
+        }
+      }
+    }
+    u.frame.value = shaped ? this.shapeTarget.texture : this.target.texture;
+    u.shaped.value = shaped;
+    u.ink.value = ink;
+    if (color === "topography" && this.heatmap !== heatmap) {
       u.ramp.value?.dispose();
       const pixels = heatmapBytes(heatmap);
       const texture = new Texture(new ImageData(new Uint8ClampedArray(pixels.buffer), 256, 1));
@@ -174,7 +211,7 @@ export class PreviewEffect {
       u.ramp.value = texture;
       this.heatmap = heatmap;
     }
-    u.style.value = imageEffects.indexOf(effect);
+    u.style.value = colorEffects.indexOf(color);
     u.scanning.value = scan.enabled;
     u.center.value = phase * 1.32 - 0.09;
     u.band.value.set(scan.band).convertLinearToSRGB();

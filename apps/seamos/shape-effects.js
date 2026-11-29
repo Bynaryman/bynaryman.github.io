@@ -1,6 +1,7 @@
+import { effectSettings } from "./view-effects.js";
+
 // Each visible chip surface supplies stack height, camera-facing normal XY and
 // inverse view depth. Zero height marks paper. Both renderers use the same bytes.
-export const shapeEffect = (id) => id === "relief" || id === "technical";
 export const shapeReach = 4;
 const palettes = {
   clayPaper: [229, 223, 211],
@@ -15,8 +16,8 @@ const mix = (a, b, t) => a + (b - a) * t;
 // Input is top-down RGBA, with normal Y pointing up in camera space.
 export function drawShape(packed, width, height, style, tile) {
   const output = new Uint8ClampedArray(packed.length);
-  const technical = style === "technical",
-    paper = technical ? palettes.drawingPaper : palettes.clayPaper;
+  const { relief, technical } = effectSettings(style);
+  const paper = relief ? palettes.clayPaper : palettes.drawingPaper;
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       const i = 4 * (y * width + x);
@@ -46,11 +47,8 @@ export function drawShape(packed, width, height, style, tile) {
       const hatch = (x + (tile?.x ?? 0) + 2 * (y + (tile?.y ?? 0))) % 9 < 2 ? 0.2 : 0;
       const pen = clamp(0.88 * edge + 0.15 * (1 - lit) + hatch * clamp((0.74 - lit) * 3) + 0.12 * cavity);
       for (let k = 0; k < 3; k++) {
-        output[i + k] = !heightByte
-          ? paper[k] * (1 - (technical ? 0.025 : 0.14) * cavity)
-          : technical
-            ? mix(paper[k], palettes.ink[k], pen)
-            : mix(palettes.clayShadow[k], palettes.clayLight[k], lit) * (1 - 0.33 * cavity - 0.075 * edge);
+        const base = relief ? mix(palettes.clayShadow[k], palettes.clayLight[k], lit) * (1 - 0.33 * cavity - 0.075 * edge) : paper[k];
+        output[i + k] = heightByte ? (technical ? mix(base, palettes.ink[k], pen) : base) : paper[k] * (1 - (relief ? 0.14 : 0.025) * cavity);
       }
       output[i + 3] = 255;
     }
@@ -73,7 +71,7 @@ export const shapeGLSL = `
 vec4 shapeAt(ivec2 p){
   return texelFetch(heights,clamp(p,ivec2(0),textureSize(heights,0)-ivec2(1)),0);
 }
-vec3 shapeColor(ivec2 p,bool technical) {
+vec3 shapeColor(ivec2 p,bool relief,bool technical) {
   vec4 c=shapeAt(p);
   float edge=0.,cavity=0.;
   const ivec2 nearby[4]=ivec2[4](${neighbors.map(([x, y]) => "ivec2(" + x + "," + -y + ")").join(",")});
@@ -85,14 +83,15 @@ vec3 shapeColor(ivec2 p,bool technical) {
     v=shapeAt(p+recess[n]);
     if(v.r>0.)cavity+=.25*clamp((v.a-c.a)*32.+(v.r-c.r)*(255./95.),0.,1.);
   }
-  vec3 paper=technical?${glColor(palettes.drawingPaper)}:${glColor(palettes.clayPaper)};
-  if(c.r==0.)return paper*(1.-(technical?.025:.14)*cavity)/255.;
+  vec3 paper=relief?${glColor(palettes.clayPaper)}:${glColor(palettes.drawingPaper)};
+  if(c.r==0.)return paper*(1.-(relief?.14:.025)*cavity)/255.;
   vec2 n=c.gb*2.-1.;
   float nz=sqrt(max(0.,1.-dot(n,n)));
   float lit=clamp(.47-.36*n.x+.48*n.y+.31*nz,0.,1.);
-  if(!technical)return mix(${glColor(palettes.clayShadow)},${glColor(palettes.clayLight)},lit)*(1.-.33*cavity-.075*edge)/255.;
+  vec3 base=relief?mix(${glColor(palettes.clayShadow)},${glColor(palettes.clayLight)},lit)*(1.-.33*cavity-.075*edge):paper;
+  if(!technical)return base/255.;
   int y=textureSize(heights,0).y-1-p.y;
   float hatch=(p.x+2*y)%9<2?.20:0.;
   float pen=clamp(.88*edge+.15*(1.-lit)+hatch*clamp((.74-lit)*3.,0.,1.)+.12*cavity,0.,1.);
-  return mix(paper,${glColor(palettes.ink)},pen)/255.;
+  return mix(base,${glColor(palettes.ink)},pen)/255.;
 }`;

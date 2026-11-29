@@ -1381,6 +1381,35 @@ html:not([data-inspector="advanced"]) .advanced-only {
   height: 58px;
   object-fit: cover;
 }
+.effect-group {
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+  margin: 12px 0;
+  padding: 6px 0 0;
+}
+.effect-group legend {
+  padding: 0 6px 0 0;
+  color: var(--muted);
+  font: 0.78rem var(--mono);
+}
+.effect-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.effect-switches label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.effect-switches input {
+  margin: 0;
+  accent-color: var(--blue);
+}
 .heatmap-scale {
   display: flex;
   align-items: center;

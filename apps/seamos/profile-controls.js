@@ -1,16 +1,18 @@
 import { heatmaps, heatmapBytes, randomHeatmap } from "./heatmap.js";
 
+import { effectSettings } from "./view-effects.js";
+
 export function profileControls(vp, showRange) {
   const $ = (id) => document.getElementById(id),
-    picker = $("heatmap"),
-    strength = $("profile-strength");
+    picker = $("heatmap");
+  const kinds = ["taper", "rake"];
   for (const [id, p] of Object.entries(heatmaps)) picker.add(new Option(p.name, id));
   const generated = new Option("Generated gradient", "custom");
   generated.disabled = true;
   picker.add(generated);
   let shownRamp;
   function sync() {
-    const active = vp.effect === "topography";
+    const active = effectSettings(vp.effect).color === "topography";
     $("heatmap-controls").hidden = !active;
     if (active && shownRamp !== vp.heatmap) {
       shownRamp = vp.heatmap;
@@ -21,16 +23,13 @@ export function profileControls(vp, showRange) {
         .getContext("2d")
         .putImageData(new ImageData(new Uint8ClampedArray(ramp.buffer, 4, 255 * 4), 255, 1), 0, 0);
     }
-    $("extrusion-profile").value = vp.profile.kind;
-    $("profile-strength-row").hidden = vp.profile.kind === "original";
-    strength.value = Math.round(vp.profile.amount * 100);
-    showRange("profile-strength", strength.value + "%");
-    const note = $("profile-note");
-    note.hidden = vp.profile.kind === "original";
-    note.textContent =
-      vp.profile.kind === "taper"
-        ? "Narrows the tops of convex features while keeping their bases fixed."
-        : "Slopes each feature’s top across its shorter dimension.";
+    for (const kind of kinds) {
+      $("profile-" + kind).checked = vp.profile[kind];
+      $(kind + "-strength-row").hidden = !vp.profile[kind];
+      const id = kind + "-strength";
+      $(id).value = Math.round(100 * vp.profile[kind + "Strength"]);
+      showRange(id, $(id).value + "%");
+    }
   }
   function palette(id) {
     vp.setDisplay(vp.exposure, vp.denoise, vp.effect, id);
@@ -38,21 +37,26 @@ export function profileControls(vp, showRange) {
   }
   picker.onchange = () => palette(picker.value);
   $("shuffle-heatmap").onclick = () => palette(randomHeatmap(vp.heatmap));
-  $("extrusion-profile").onchange = (e) => {
-    vp.setProfile({ ...vp.profile, kind: e.target.value });
-    sync();
-  };
   let pendingFrame = 0;
-  function applyStrength() {
+  function applyProfiles() {
     cancelAnimationFrame(pendingFrame);
     pendingFrame = 0;
-    vp.setProfile({ ...vp.profile, amount: Number(strength.value) / 100 });
+    vp.setProfile({
+      taper: $("profile-taper").checked,
+      rake: $("profile-rake").checked,
+      taperStrength: Number($("taper-strength").value) / 100,
+      rakeStrength: Number($("rake-strength").value) / 100,
+    });
     sync();
   }
-  strength.oninput = () => {
-    showRange("profile-strength", strength.value + "%");
-    if (!pendingFrame) pendingFrame = requestAnimationFrame(applyStrength);
-  };
-  strength.onchange = applyStrength;
+  for (const kind of kinds) {
+    $("profile-" + kind).onchange = applyProfiles;
+    const id = kind + "-strength";
+    $(id).oninput = () => {
+      showRange(id, $(id).value + "%");
+      if (!pendingFrame) pendingFrame = requestAnimationFrame(applyProfiles);
+    };
+    $(id).onchange = applyProfiles;
+  }
   return sync;
 }

@@ -6,7 +6,7 @@ import { readGrid } from "./ground-grid.js";
 // layout-relative format. Geometry and computed vertex colors stay in the viewport.
 import { sharedSky, sharedWater, skyState } from "./bryce.js";
 import { defaultCube, readCube } from "./enclosure.js";
-import { imageEffects } from "./surface-effects.js";
+import { readEffect } from "./view-effects.js";
 import { presets } from "./materials.js";
 
 const within = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
@@ -62,7 +62,7 @@ export function readAppearance(value, base) {
       Object.entries(base.palette).map(([k, v]) => [k, value.palette?.[k] === null ? null : number(value.palette?.[k], 0, 1, v)])
     ),
     exposure: number(value.exposure, 0.35, 2, base.exposure),
-    effect: oneOf(value.effect, imageEffects, base.effect),
+    effect: readEffect(value.effect, base.effect),
     profile: readProfile(value.profile),
     heatmap: readHeatmap(value.heatmap),
     grid: readGrid(value.grid, base.grid),
@@ -136,7 +136,11 @@ export function appearanceBetween(a, b, f, seconds = 0) {
     surfaces[env] = { preset: from.preset, base: color(from.base, to.base, f), ink: color(from.ink, to.ink, f) };
   const pa = a.profile ?? defaultProfile,
     pb = b.profile ?? defaultProfile;
-  const profile = pa.kind === pb.kind ? { kind: pa.kind, amount: mix(pa.amount, pb.amount, f) } : pa;
+  const profile = { ...pa };
+  for (const kind of ["taper", "rake"]) {
+    const key = kind + "Strength";
+    if (pa[kind] && pb[kind]) profile[key] = mix(pa[key], pb[key], f);
+  }
   const scanDelta = b.scan.phase - a.scan.phase;
   let phase = mix(a.scan.phase, b.scan.phase, f);
   if (a.scan.enabled && seconds > 0 && (a.scan.speed || b.scan.speed)) {
