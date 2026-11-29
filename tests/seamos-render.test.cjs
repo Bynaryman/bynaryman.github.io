@@ -468,6 +468,7 @@ test("scene keys share complete visual states and sample continuous and stepped 
     exposure: 0.5,
     effect: "off",
     grid: { studio: true, ocean: false, cube: false, none: false },
+    surfaces: {},
     layers: [
       ["1/0", true, "metal", "#000000", 0.2, 0.8, 1.4],
       ["2/0", true, "glass", "#224466", 0.2, 0, 1.4],
@@ -625,4 +626,22 @@ test("CPU exports draw ground grid lines through empty space and leave their gap
   assert.deepEqual(await pixel(0.5, true), background);
   assert.notDeepEqual(minor, background);
   assert.ok(major[1] > minor[1] + 40);
+});
+
+test("the surface mask puts ink at the same world coordinates as the GPU texture, including clamped edges", async () => {
+  const { sampleSurface, surfaceSize, readSurfaces, surfaceStyle } = await import("../apps/seamos/ground-surfaces.js");
+  const mask = { width: 2, height: 2, data: Uint8Array.from([0, 204, 0, 255, 255, 204, 0, 255, 255, 102, 0, 255, 0, 204, 0, 255]) };
+  const base = [0.2, 0.1, 0.1],
+    ink = [0.8, 0.9, 0.5],
+    [w, h] = surfaceSize;
+  assert.deepEqual(sampleSurface(mask, -w / 2, -h / 2, base, ink), base);
+  const at = (x, z) => sampleSurface(mask, x, z, base, ink).map((v) => Number(v.toFixed(4)));
+  assert.deepEqual(at(w / 2, -h / 2), ink);
+  assert.deepEqual(at(-w / 2, h / 2), [0.4, 0.45, 0.25]);
+  assert.deepEqual(at(0, 0), [0.4375, 0.4375, 0.2625]);
+  const preset = surfaceStyle("blueprint-green");
+  assert.deepEqual(readSurfaces({ studio: { ...preset, base: "#00CC88", ink: "bogus" }, ocean: { preset: "unknown" } }), {
+    studio: { ...preset, base: "#00cc88" },
+  });
+  assert.deepEqual(readSurfaces(undefined), {});
 });

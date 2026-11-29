@@ -1,3 +1,4 @@
+import { surfaceSize } from "./ground-surfaces.js";
 import { gridGLSL } from "./ground-grid.js";
 import { cubeFinishes } from "./enclosure.js";
 import { silicaIOR } from "./cutaway.js";
@@ -13,7 +14,7 @@ void main() {
   gl_Position=vec4(xy*2.0-1.0,0,1);
 }`;
 const sleep = () => new Promise((resolve) => setTimeout(resolve, 0));
-const samplers = ["nodes", "primitives", "vertices", "instances", "tints", "materials", "panorama", "previous"];
+const samplers = ["nodes", "primitives", "vertices", "instances", "tints", "materials", "panorama", "previous", "surfaceMask"];
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
@@ -83,6 +84,10 @@ export class GpuTracer {
       "useTints",
       "ocean",
       "grid",
+      "board",
+      "boardSize",
+      "groundBase",
+      "groundInk",
       "sun",
       "sunlight",
       "waterColor",
@@ -103,6 +108,7 @@ export class GpuTracer {
     this.materials = atlas(3 * trees.length, this.limit);
     this.upload("tints", { width: 1, height: 1, data: new Uint8Array(4) });
     this.upload("panorama", { width: 1, height: 1, data: new Uint8Array(4) }, true);
+    this.upload("surfaceMask", { width: 1, height: 1, data: new Uint8Array(4) });
     this.framebuffer = gl.createFramebuffer();
     this.targets = [gl.createTexture(), gl.createTexture()];
     gl.disable(gl.DITHER);
@@ -132,8 +138,8 @@ export class GpuTracer {
       bytes ? gl.UNSIGNED_BYTE : gl.FLOAT,
       data
     );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sky ? gl.LINEAR : gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, sky ? gl.LINEAR : gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sky || name === "surfaceMask" ? gl.LINEAR : gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, sky || name === "surfaceMask" ? gl.LINEAR : gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, sky ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
@@ -194,6 +200,14 @@ export class GpuTracer {
     gl.uniform1f(u.waterHeight, waterLevel);
     gl.uniform1i(u.layerCount, scene.layers.length);
     gl.uniform1i(u.grid, Number(scene.grid));
+    gl.uniform1i(u.board, Number(!!scene.boardMask));
+    gl.uniform2fv(u.boardSize, surfaceSize);
+    gl.uniform3fv(u.groundBase, scene.groundBase);
+    gl.uniform3fv(u.groundInk, scene.groundInk);
+    if (scene.boardMask && this.lastMask !== scene.boardMask) {
+      this.upload("surfaceMask", scene.boardMask);
+      this.lastMask = scene.boardMask;
+    }
     gl.uniform1i(u.ocean, Number(scene.ocean));
     gl.uniform1i(u.useTints, Number(!!colors.length));
     gl.uniform3fv(u.sun, scene.motionSunDirection ?? (scene.ocean ? scene.sunDirection : [-0.45, 0.83, 0.34]));

@@ -1,3 +1,4 @@
+import { groundMenu } from "./ground-menu.js";
 import { atmosphere, randomSky, randomWater, seas, sharedSky, skies, skyKey, waterPreset, defaultWater } from "./bryce.js";
 import { cubeFinishes } from "./enclosure.js";
 import { Color } from "./lib/graphics.js";
@@ -27,15 +28,7 @@ export function environmentPanel(vp, movie, notice, showRange) {
     }
     select.value = custom ? "custom" : name;
   }
-  function showGrid() {
-    const on = vp.grid.visible;
-    $("grid").setAttribute("aria-pressed", String(on));
-    $("grid").title = on ? "Hide ground grid" : "Show ground grid";
-  }
-  $("grid").onclick = () => {
-    vp.setGrids({ ...vp.grids, [vp.environment]: !vp.grid.visible });
-    showGrid();
-  };
+  const showGrid = groundMenu(vp);
   function show() {
     movie.sync();
     const env = vp.environment,

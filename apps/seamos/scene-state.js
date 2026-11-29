@@ -1,3 +1,4 @@
+import { readSurfaces, defaultSurface, surfaceDefinition } from "./ground-surfaces.js";
 import { readGrid } from "./ground-grid.js";
 // The visual part of a shared view and of every movie keyframe uses the same
 // layout-relative format. Geometry and computed vertex colors stay in the viewport.
@@ -61,6 +62,7 @@ export function readAppearance(value, base) {
     exposure: number(value.exposure, 0.35, 2, base.exposure),
     effect: oneOf(value.effect, imageEffects, base.effect),
     grid: readGrid(value.grid, base.grid),
+    surfaces: readSurfaces(value.surfaces),
     cut: {
       enabled: bool(cut.enabled, base.cut.enabled),
       axis: oneOf(cut.axis, ["x", "y"], base.cut.axis),
@@ -118,6 +120,16 @@ export function appearanceBetween(a, b, f, seconds = 0) {
   const mode = a.colorMode;
   if (mode === b.colorMode && Number.isFinite(palette[mode]) && Number.isFinite(b.palette[mode]) && palette[mode] !== b.palette[mode])
     palette[mode] = wrap(palette[mode] + turnDelta(palette[mode], b.palette[mode]) * f);
+  const surfaces = { ...a.surfaces };
+  const env = a.environment;
+  const from = a.surfaces?.[env] ?? defaultSurface,
+    to = b.surfaces?.[env] ?? defaultSurface;
+  if (
+    env === b.environment &&
+    surfaceDefinition(from.preset).pattern === surfaceDefinition(to.preset).pattern &&
+    (from.base !== to.base || from.ink !== to.ink)
+  )
+    surfaces[env] = { preset: from.preset, base: color(from.base, to.base, f), ink: color(from.ink, to.ink, f) };
   const scanDelta = b.scan.phase - a.scan.phase;
   let phase = mix(a.scan.phase, b.scan.phase, f);
   if (a.scan.enabled && seconds > 0 && (a.scan.speed || b.scan.speed)) {
@@ -128,6 +140,7 @@ export function appearanceBetween(a, b, f, seconds = 0) {
   }
   return {
     ...a,
+    surfaces,
     palette,
     exposure: mix(a.exposure, b.exposure, f),
     layers: a.layers.map(([key, visible, type, c, r, m, ior], i) => {

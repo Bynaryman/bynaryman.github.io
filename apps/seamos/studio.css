@@ -1414,3 +1414,60 @@ html:not([data-inspector="advanced"]) .advanced-only {
     padding: 4px 6px;
   }
 }
+
+.tools #ground-options {
+  width: 23px;
+  border-left: 1px solid var(--line);
+  margin-left: -2px;
+}
+#ground-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(296px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 12px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 3px 3px var(--shadow);
+}
+.ground-menu-head,
+.ground-colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ground-menu-head {
+  flex-wrap: wrap;
+}
+.ground-menu-head .shuffle {
+  white-space: nowrap;
+}
+#ground-preset {
+  margin-top: 9px;
+}
+.ground-menu-head h2 {
+  white-space: nowrap;
+  font: normal 1.35rem var(--display);
+}
+.ground-colors {
+  margin-top: 10px;
+}
+.ground-colors label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 0.76rem var(--mono);
+  cursor: pointer;
+}
+.ground-colors input {
+  width: 31px;
+  height: 25px;
+  padding: 1px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+}

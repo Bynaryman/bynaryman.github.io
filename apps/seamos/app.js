@@ -1,3 +1,4 @@
+import { surfacePresets, surfaceStyle } from "./ground-surfaces.js";
 import { presetGallery } from "./preset-gallery.js";
 import { environmentPanel } from "./environment-panel.js";
 import { readAppearance, readEnvironment } from "./scene-state.js";
@@ -851,6 +852,7 @@ function captureAppearance() {
     finish: { ...vp.finish },
     scan: { ...vp.scan, phase: vp.scanPosition() },
     grid: { ...vp.grids },
+    surfaces: structuredClone(vp.surfaces),
     view: $("view").value,
     environment: vp.environment,
     cube: { ...vp.cube },
@@ -912,7 +914,7 @@ function applyAppearance(s) {
   if (!sameFields(s.finish, vp.finish)) vp.setFinish(s.finish);
   const { phase, ...scan } = s.scan;
   vp.setScan(scan, phase);
-  vp.setGrids(s.grid);
+  vp.setGround(s.grid, s.surfaces);
   vp.setDisplay(s.exposure, vp.denoise, s.effect);
 }
 function showAppearance(s) {
@@ -1059,6 +1061,11 @@ async function openInitial() {
       () => request === id
     );
     if (request !== id) return;
+    const surface = url.searchParams.get("surface");
+    if (!state && surfacePresets.some((p) => p.id === surface)) {
+      vp.setGround({ ...vp.grids, [env]: true }, { ...vp.surfaces, [env]: surfaceStyle(surface) });
+      environment.show();
+    }
     const effect = url.searchParams.get("effect");
     if (!state && imageEffects.includes(effect)) {
       $("effect").value = effect;

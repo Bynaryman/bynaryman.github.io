@@ -84,6 +84,7 @@ export async function traceMovieFrame(vp, worker, ctx, samples, phase, signal, p
   signal.throwIfAborted();
   const { width, height } = ctx.canvas,
     scan = { ...vp.scan };
+  vp.sendGround(worker);
   const scene = { ...vp.traceSettings(width, height), ...motion, samples, aspect: width / height };
   const padding = Number(scene.denoise) + Number(scene.effect !== "off");
   const tiles = imageTiles(width, height, padding);
