@@ -1,3 +1,4 @@
+import { shapeEffect } from "./shape-effects.js";
 import { appearanceBetween, readAppearance } from "./scene-state.js";
 import { sunDirection } from "./bryce.js";
 import { curveProgress, validCurve, speedCurveEditor } from "./speed-curve.js";
@@ -262,9 +263,13 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
   }
   function exportFields() {
     const trace = $("movie-renderer").value === "trace";
-    $("movie-trace-options").hidden = !trace;
+    const styles = $("shot-keys").checked && keys.length >= 2 ? keys.map((k) => k.scene?.effect ?? vp.effect) : [vp.effect];
+    const shapes = styles.filter(shapeEffect).length;
+    const geometryOnly = shapes === styles.length;
+    $("movie-trace-options").hidden = !trace || geometryOnly;
     const frames = Number($("shot-duration").value) * Number($("movie-fps").value);
-    $("movie-estimate").textContent = frames + " frames" + (trace ? " · " + $("movie-samples").value + " samples/pixel" : "");
+    const sampling = geometryOnly ? "one geometry pass per frame" : (shapes ? "up to " : "") + $("movie-samples").value + " samples/pixel";
+    $("movie-estimate").textContent = frames + " frames" + (trace ? " · " + sampling : "");
   }
   function stop() {
     job?.abort();
@@ -382,10 +387,10 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
         for (let i = 0; i < count; i++) {
           signal.throwIfAborted();
           const motion = pose(i / (count - 1), i / count, i / shot.fps);
-          const label = (trace ? "Ray tracing" : "Rendering") + " frame " + (i + 1) + " / " + count;
+          const label = (shapeEffect(vp.effect) ? "Drawing geometry for" : trace ? "Ray tracing" : "Rendering") + " frame " + (i + 1) + " / " + count;
           $("movie-status").textContent = label;
           if (trace) {
-            if (vp.environment === "ocean" && sentSky !== vp.skyPixels) {
+            if (!shapeEffect(vp.effect) && vp.environment === "ocean" && sentSky !== vp.skyPixels) {
               vp.sendSky(worker);
               sentSky = vp.skyPixels;
             }

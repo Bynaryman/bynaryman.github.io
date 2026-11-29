@@ -1,3 +1,4 @@
+import { drawShape, shapeEffect } from "./shape-effects.js";
 import { sampleSurface, surfaceSize, defaultSurface, surfaceDefinition } from "./ground-surfaces.js";
 import { gridBand, gridLift } from "./ground-grid.js";
 import { cubeFinishes, frameBars, caustic } from "./enclosure.js";
@@ -269,20 +270,60 @@ function channel(value) {
 function present() {
   clearTimeout(displayTimer);
   if (!frame) return;
-  const { revision, width, height, linear, sample, samples } = frame;
-  const gain = display.exposure / Math.max(1, sample);
-  let pixels = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0, j = 0; i < linear.length; i += 3, j += 4) {
-    pixels[j] = channel(linear[i] * gain);
-    pixels[j + 1] = channel(linear[i + 1] * gain);
-    pixels[j + 2] = channel(linear[i + 2] * gain);
-    pixels[j + 3] = 255;
-  }
-  if (display.denoise && sample === samples) pixels = denoiseFrame(pixels, width, height);
-  pixels = styleFrame(pixels, width, height, display.effect, frame.heights, frame.tile);
+  const { revision, width, height, sample, samples } = frame;
+  const pixels = frame.shape ? drawShape(frame.shape, width, height, display.effect, frame.tile) : displayMaterial();
+  if (!frame.tile && sample === samples && cacheRevision !== undefined) completed.set(!!frame.shape, frame);
   postMessage({ revision, width, height, pixels, heights: frame.heights, sample, samples, displayRevision: display.displayRevision }, [
     pixels.buffer,
   ]);
+}
+function displayMaterial() {
+  const { width, height, linear, sample, samples } = frame;
+  const gain = display.exposure / Math.max(1, sample);
+  const raw = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0, j = 0; i < linear.length; i += 3, j += 4) {
+    raw[j] = channel(linear[i] * gain);
+    raw[j + 1] = channel(linear[i + 1] * gain);
+    raw[j + 2] = channel(linear[i + 2] * gain);
+    raw[j + 3] = 255;
+  }
+  const filtered = display.denoise && sample === samples ? denoiseFrame(raw, width, height) : raw;
+  return styleFrame(filtered, width, height, display.effect, frame.heights, frame.tile);
+}
+
+// Center rays produce a deterministic first-surface buffer for both shape styles.
+async function renderShape(scene) {
+  const { width, height, tile, revision, matrix: m } = scene,
+    focus = scene.focusDistance ?? 20;
+  const shape = new Uint8ClampedArray(4 * width * height),
+    heights = new Uint8Array(width * height);
+  const origin = new Vector3(m[12], m[13], m[14]),
+    dir = new Vector3();
+  const scale = Math.tan((scene.fov * Math.PI) / 360);
+  for (let y = 0; y < height; y++) {
+    if (y % 6 === 0) {
+      await pause();
+      if (current !== revision) return;
+    }
+    for (let x = 0; x < width; x++) {
+      const u = ((2 * (x + (tile?.x ?? 0) + 0.5)) / (tile?.fullWidth ?? width) - 1) * scene.aspect * scale;
+      const v = (1 - (2 * (y + (tile?.y ?? 0) + 0.5)) / (tile?.fullHeight ?? height)) * scale;
+      dir.set(m[0] * u + m[4] * v - m[8], m[1] * u + m[5] * v - m[9], m[2] * u + m[6] * v - m[10]).normalize();
+      const hit = nearest(origin, dir, scene);
+      if (!hit) continue;
+      const { normal: n, distance } = hit,
+        pixel = y * width + x,
+        i = pixel * 4;
+      if (n.dot(dir) > 0) n.negate();
+      const depth = -distance * (dir.x * m[8] + dir.y * m[9] + dir.z * m[10]);
+      shape[i] = heights[pixel] = heightByte(origin.y + distance * dir.y, scene.range);
+      shape[i + 1] = 255 * (0.5 + 0.5 * (n.x * m[0] + n.y * m[1] + n.z * m[2]));
+      shape[i + 2] = 255 * (0.5 + 0.5 * (n.x * m[4] + n.y * m[5] + n.z * m[6]));
+      shape[i + 3] = (255 * focus) / (focus + depth);
+    }
+  }
+  frame = { tile, revision, width, height, shape, heights, sample: 1, samples: 1, backend: scene.backend };
+  present();
 }
 async function render(scene) {
   const revision = scene.revision,
@@ -336,14 +377,44 @@ async function render(scene) {
     }
     // Keep the last complete pass available while the next pass is accumulating.
     if ((scene.tile || (samples >= 256 && sample > 1 && sample % 8 !== 0)) && sample !== samples) continue;
-    frame = { tile: scene.tile, revision, width, height, heights, linear: sample === samples ? accum : accum.slice(), sample, samples };
+    frame = {
+      tile: scene.tile,
+      revision,
+      width,
+      height,
+      heights,
+      backend: scene.backend,
+      linear: sample === samples ? accum : accum.slice(),
+      sample,
+      samples,
+    };
     present();
   }
 }
 const surfaceMasks = new Map();
+// A fixed camera can keep one finished material frame and one geometry buffer.
+const completed = new Map();
+let cacheRevision;
+
 async function traceScene(scene) {
   const active = () => current === scene.revision;
   if (!active()) return;
+  if (scene.tile || cacheRevision !== scene.sceneRevision) completed.clear();
+  cacheRevision = scene.tile ? undefined : scene.sceneRevision;
+  scene.shapeOnly = shapeEffect(scene.effect);
+  const cached = completed.get(scene.shapeOnly);
+  if (cached) {
+    frame = { ...cached, revision: scene.revision };
+    postMessage({ revision: scene.revision, ...frame.backend });
+    present();
+    return;
+  }
+  if (scene.shapeOnly) {
+    scene.samples = 1;
+    scene.cube = null;
+    scene.grid = scene.floor = scene.ocean = false;
+    if (scene.section) scene.section = { ...scene.section, oxide: false };
+  }
   const style = scene.surface ?? defaultSurface,
     pattern = surfaceDefinition(style.preset).pattern;
   scene.boardMask = scene.grid && pattern !== "grid" ? surfaceMasks.get(pattern) : null;
@@ -355,8 +426,9 @@ async function traceScene(scene) {
       gpu ??= await GpuTracer.create(trees);
       if (!active()) return;
       gpu.configure(scene, colors, panorama);
-      postMessage({ revision: scene.revision, backend: "GPU · WebGL2 ray tracing", adapter: gpu.adapterName });
-      for (let sample = scene.tile ? 1 : 0; sample <= scene.samples; sample++) {
+      const backend = { backend: scene.shapeOnly ? "GPU · first-surface geometry" : "GPU · WebGL2 ray tracing", adapter: gpu.adapterName };
+      postMessage({ revision: scene.revision, ...backend });
+      for (let sample = scene.tile || scene.shapeOnly ? 1 : 0; sample <= scene.samples; sample++) {
         const scale = sample === 0 ? Math.min(1, 240 / scene.width) : 1;
         const width = Math.max(1, Math.round(scene.width * scale)),
           height = Math.max(1, Math.round(scene.height * scale));
@@ -369,7 +441,14 @@ async function traceScene(scene) {
         );
         if (!active()) return;
         if (!result) continue;
-        frame = { tile: scene.tile, revision: scene.revision, width, height, ...result, sample, samples: scene.samples };
+        if (scene.shapeOnly) {
+          const shape = new Uint8ClampedArray(width * height * 4);
+          for (let i = 0, p = 0; i < result.heights.length; i++, p += 4) {
+            shape[p] = result.heights[i];
+            for (let k = 0; k < 3; k++) shape[p + 1 + k] = 255 * result.linear[3 * i + k];
+          }
+          frame = { tile: scene.tile, revision: scene.revision, width, height, heights: result.heights, shape, sample, samples: 1, backend };
+        } else frame = { tile: scene.tile, revision: scene.revision, width, height, ...result, sample, samples: scene.samples, backend };
         present();
       }
       return;
@@ -380,12 +459,13 @@ async function traceScene(scene) {
       if (!active()) return;
     }
   }
-  postMessage({
-    revision: scene.revision,
-    backend: scene.device === "cpu" ? "CPU ray tracing" : "CPU ray tracing · GPU fallback",
+  scene.backend = {
+    backend: scene.shapeOnly ? "CPU · first-surface geometry" : scene.device === "cpu" ? "CPU ray tracing" : "CPU ray tracing · GPU fallback",
     reason: scene.device === "cpu" ? null : gpuFailure,
-  });
-  await render(scene);
+  };
+  postMessage({ revision: scene.revision, ...scene.backend });
+  if (scene.shapeOnly) await renderShape(scene);
+  else await render(scene);
 }
 self.onmessage = async ({ data }) => {
   try {
@@ -402,6 +482,7 @@ self.onmessage = async ({ data }) => {
       return;
     }
     if (data.type === "geometry") {
+      completed.clear();
       gpu?.dispose();
       gpu = null;
       gpuFailure = null;

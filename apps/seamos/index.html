@@ -552,14 +552,23 @@
             <button class="shuffle" id="focus-via" hidden>Focus a via</button>
             <p class="mode-hint" id="cut-hint"></p>
           </div>
-          <label class="control-label" for="effect">Image effect</label>
-          <select id="effect">
+          <label class="control-label" for="effect">View effect</label>
+          <select id="effect" aria-describedby="effect-hint">
             <option value="off">None</option>
-            <option value="ink">Ink edges</option>
-            <option value="blueprint">Blueprint</option>
-            <option value="topography">Layer topography</option>
-            <option value="duotone">Copper duotone</option>
+            <optgroup label="Chip geometry">
+              <option value="relief">Clay relief</option>
+              <option value="technical">Technical pen</option>
+            </optgroup>
+            <optgroup label="Image filters">
+              <option value="ink">Ink edges</option>
+              <option value="duotone">Copper duotone</option>
+            </optgroup>
+            <optgroup label="Image and layer height">
+              <option value="blueprint">Blueprint</option>
+              <option value="topography">Layer topography</option>
+            </optgroup>
           </select>
+          <p class="mode-hint" id="effect-hint" hidden></p>
           <div class="variation lighting-toggle">
             <label><input id="film-enabled" type="checkbox" /> Iridescent metal</label>
           </div>

@@ -1,3 +1,4 @@
+import { shapeEffect } from "./shape-effects.js";
 import { surfacePresets, surfaceStyle } from "./ground-surfaces.js";
 import { presetGallery } from "./preset-gallery.js";
 import { environmentPanel } from "./environment-panel.js";
@@ -78,7 +79,7 @@ function showMode() {
     $(id).setAttribute("aria-pressed", String(on));
   }
   $("preview-mode").disabled = !vp.renderer;
-  $("samples-field").hidden = !vp.trace;
+  $("samples-field").hidden = !vp.trace || shapeEffect(vp.effect);
   frameGuide.update();
   showBackend();
 }
@@ -88,6 +89,15 @@ function showRange(id, text) {
   $(id + "-value").textContent = text;
 }
 function updateSceneInputs() {
+  const shape = shapeEffect(vp.effect);
+  const hint = $("effect-hint");
+  hint.hidden = vp.effect === "off";
+  hint.textContent = shape
+    ? "Draws the visible chip surfaces on paper in one geometry pass."
+    : vp.effect === "ink" || vp.effect === "duotone"
+      ? "Filters the current image. Updates as you orbit."
+      : "Uses the current image and visible layer heights.";
+  $("samples-field").hidden = !vp.trace || shape;
   $("spacing").value = vp.spacing;
   showRange("spacing", $("spacing").value + "%");
   showRange("exposure", Number($("exposure").value).toFixed(2) + "×");
@@ -738,7 +748,7 @@ function exportFields() {
   const trace = $("export-renderer").value === "trace";
   if ($("export-size").value !== "custom") [$("export-width").value, $("export-height").value] = imageDimensions(trace);
   frameGuide.update();
-  $("export-sampling").hidden = !trace;
+  $("export-sampling").hidden = !trace || shapeEffect(vp.effect);
   $("encoding-quality").hidden = $("export-format").value === "image/png";
   showRange("export-quality", $("export-quality").value + "%");
 }

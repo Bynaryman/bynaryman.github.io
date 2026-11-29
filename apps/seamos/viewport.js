@@ -1,3 +1,4 @@
+import { shapeEffect } from "./shape-effects.js";
 import { CubePreview } from "./cube-preview.js";
 import { defaultCube, enclosureBounds, causticGLSL } from "./enclosure.js";
 import { defaultCut, cutVolume, wireStack, silicaIOR } from "./cutaway.js";
@@ -627,14 +628,19 @@ export class Viewport {
     this.controls.mouseButtons.LEFT = pan ? T.MOUSE.PAN : T.MOUSE.ROTATE;
     this.canvas.style.cursor = pan ? "grab" : "default";
   }
-  update() {
+  update(keepScene = false) {
     if (this.movieActive) return;
+    if (!keepScene) {
+      this.sceneRevision = (this.sceneRevision ?? 0) + 1;
+      this.cachedGeometry = null;
+      this.cachedColor = this.rawPreview = false;
+    }
     this.stopTrace(false);
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
       this.camera.updateMatrixWorld();
-      this.drawPreview();
+      this.drawPreview(this.scanPosition(), this.displayCamera(), true);
       this.drawAxes();
       if (this.trace && this.layers.length) {
         this.traceTimer = setTimeout(() => this.startTrace(), 200);
@@ -648,10 +654,18 @@ export class Viewport {
     this.guideCamera.updateProjectionMatrix();
     return this.guideCamera;
   }
-  drawPreview(phase = this.scanPosition(), camera = this.displayCamera()) {
+  drawPreview(phase = this.scanPosition(), camera = this.displayCamera(), reuse = false) {
     if (!this.renderer) return;
+    if (!reuse) {
+      this.cachedGeometry = null;
+      this.cachedColor = this.rawPreview = false;
+    }
+    const shape = shapeEffect(this.effect);
+    const needsGeometry = shape || this.scan.enabled || this.effect === "blueprint" || this.effect === "topography";
+    const needsColor = !shape && !this.cachedColor && !this.rawPreview;
     if (this.caps.visible && this.capsDirty) this.buildCaps();
-    if (this.sharedLayout) {
+    const captureGeometry = needsGeometry && (!this.cachedGeometry || (shape && this.cachedGeometry !== "solid"));
+    if (this.sharedLayout && (needsColor || captureGeometry)) {
       const overview = this.camera.position.distanceTo(this.controls.target) > 5;
       for (const [i, layer] of this.layers.entries()) {
         const mesh = this.meshes[i],
@@ -662,24 +676,36 @@ export class Viewport {
         mesh.material.opacity = glass && overview ? 0.45 : 1;
         for (const child of mesh.children) {
           child.castShadow = !overview && !glass;
-          child.geometry.setDrawRange(0, overview && !this.cut.enabled ? child.userData.surfaceCount : Infinity);
+          child.geometry.setDrawRange(0, overview && !shape && !this.cut.enabled ? child.userData.surfaceCount : Infinity);
         }
       }
     }
-    if (this.environment === "ocean") this.ocean.renderReflection(this.renderer, this.world, camera);
-    this.renderer.render(this.world, camera);
-    if (this.effect !== "off" || this.scan.enabled) {
-      this.previewEffect ??= new PreviewEffect();
-      this.previewEffect.capture(
+    if (needsColor) {
+      if (this.environment === "ocean") this.ocean.renderReflection(this.renderer, this.world, camera);
+      this.renderer.render(this.world, camera);
+      this.rawPreview = true;
+    }
+    if (this.effect === "off" && !this.scan.enabled && this.rawPreview) return;
+    this.previewEffect ??= new PreviewEffect();
+    if (this.rawPreview && !this.cachedColor) {
+      this.previewEffect.captureColor(this.renderer);
+      this.cachedColor = true;
+    }
+    if (captureGeometry) {
+      this.previewEffect.captureGeometry(
         this.renderer,
         this.world,
         camera,
-        this.scan.enabled || this.effect === "blueprint" || this.effect === "topography",
         stackRange(this.layers),
-        this.section ? this.clipPlanes : null
+        this.section ? this.clipPlanes : null,
+        camera.position.distanceTo(this.controls.target)
       );
-      this.previewEffect.draw(this.renderer, camera, this.effect, this.scan, phase);
+      // Shared layouts use a reduced overview mesh for their shaded preview.
+      // A shape view needs sidewalls even when switching from a cached height pass.
+      this.cachedGeometry = shape || !this.sharedLayout ? "solid" : "overview";
     }
+    this.previewEffect.draw(this.renderer, camera, this.effect, this.scan, phase);
+    this.rawPreview = false;
   }
   scanPosition(now = performance.now()) {
     return scanPhase(this.phase, this.scan.enabled ? this.scan.speed : 0, now - this.phaseTime);
@@ -701,7 +727,7 @@ export class Viewport {
     cancelAnimationFrame(this.scanFrame);
     if (this.movieActive) return;
     if (this.trace && !this.traced.hidden) this.paintTrace(phase);
-    else if (capture) this.drawPreview(phase);
+    else if (capture) this.drawPreview(phase, this.displayCamera(), true);
     else if (this.renderer && scan.enabled) this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, phase);
     if (!scan.enabled || !scan.speed) return;
     let last = 0;
@@ -725,16 +751,22 @@ export class Viewport {
   }
   setDisplay(exposure, denoise, effect = this.effect) {
     if (this.exposure === exposure && this.denoise === denoise && this.effect === effect) return;
+    const newPass = shapeEffect(this.effect) !== shapeEffect(effect);
     const redraw = this.effect !== effect || this.exposure !== exposure;
     this.effect = effect;
     if (this.exposure !== exposure && this.renderer) {
       this.renderer.toneMappingExposure = exposure;
+      this.cachedColor = this.rawPreview = false;
     }
-    if (!this.movieActive && redraw && (!this.trace || this.traced.hidden)) this.drawPreview();
     this.exposure = exposure;
     this.denoise = denoise;
     if (this.movieActive) return;
     this.displayRevision++;
+    if (this.trace && newPass) {
+      this.update(true);
+      return;
+    }
+    if (redraw && !this.frame && (!this.trace || this.traced.hidden)) this.drawPreview(this.scanPosition(), this.displayCamera(), true);
     if (this.trace)
       this.worker?.postMessage({ type: "display", revision: this.revision, displayRevision: this.displayRevision, exposure, denoise, effect });
   }
@@ -801,22 +833,28 @@ export class Viewport {
         this.traced.hidden = false;
         this.traceSamples = sample;
         this.onRenderState(
-          sample === samples ? "Ray trace complete" : sample === 0 ? "Refining ray trace…" : "Tracing · " + sample + " / " + samples + " samples"
+          sample === samples
+            ? shapeEffect(this.effect)
+              ? "Shape view ready"
+              : "Ray trace complete"
+            : sample === 0
+              ? "Refining ray trace…"
+              : "Tracing · " + sample + " / " + samples + " samples"
         );
       };
       this.worker.onerror = () => this.traceFailure("Ray tracing could not finish this layout.");
     }
-    if (this.environment === "ocean" && !this.workerHasSky) {
+    if (!shapeEffect(this.effect) && this.environment === "ocean" && !this.workerHasSky) {
       this.sendSky(this.worker);
       this.workerHasSky = true;
     }
     const [width, height] = currentSize(this, true);
-    this.onRenderState("Tracing reflections…");
+    this.onRenderState(shapeEffect(this.effect) ? "Drawing chip geometry…" : "Tracing reflections…");
     this.sendGround(this.worker);
     this.worker.postMessage(this.traceSettings(width, height, this.displayCamera()));
   }
   sendGround(worker) {
-    if (this.grid.visible) sendSurfaceMask(worker, this.grid.pattern);
+    if (!shapeEffect(this.effect) && this.grid.visible) sendSurfaceMask(worker, this.grid.pattern);
   }
   sendSky(worker) {
     const { data: pixels, width, height } = this.skyPixels;
@@ -832,6 +870,8 @@ export class Viewport {
     camera.updateMatrixWorld();
     return {
       type: "render",
+      sceneRevision: this.sceneRevision,
+      focusDistance: camera.position.distanceTo(this.controls.target),
       revision: this.revision,
       samples: this.samples,
       device: this.traceDevice,

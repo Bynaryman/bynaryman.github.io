@@ -87,6 +87,82 @@ test("ink and blueprint highlight a color boundary without changing the source f
   assert.equal(styleFrame(raw, 5, 1, "off"), raw);
 });
 
+test("shape views distinguish coplanar creases and tile their cavity shading and hatching without seams", async () => {
+  const { drawShape, shapeReach } = await import("../apps/seamos/shape-effects.js");
+  const { imageTiles } = await import("../apps/seamos/image-export.js");
+  const w = 31,
+    h = 19,
+    packed = new Uint8Array(w * h * 4);
+  for (let y = 2; y < h - 1; y++)
+    for (let x = 2; x < w - 1; x++) {
+      const wall = x > 12,
+        close = y > 8;
+      packed.set([112, wall ? 225 : 128, wall ? 55 : 215, close ? 145 : 120], 4 * (y * w + x));
+    }
+  for (const style of ["relief", "technical"]) {
+    const full = drawShape(packed, w, h, style);
+    const at = (x, y) => full[4 * (y * w + x)];
+    assert.notEqual(at(12, 5), at(7, 5));
+    assert.notEqual(at(11, 8), at(11, 10));
+    for (const tile of imageTiles(w, h, shapeReach, 9)) {
+      const part = new Uint8Array(tile.width * tile.height * 4);
+      for (let y = 0; y < tile.height; y++) {
+        const i = 4 * ((tile.y + y) * w + tile.x);
+        part.set(packed.subarray(i, i + 4 * tile.width), y * tile.width * 4);
+      }
+      const drawn = drawShape(part, tile.width, tile.height, style, tile);
+      for (let y = tile.top; y < tile.top + tile.h; y++)
+        for (let x = tile.left; x < tile.left + tile.w; x++) {
+          const i = 4 * (y * w + x),
+            j = 4 * ((y - tile.y) * tile.width + x - tile.x);
+          assert.deepEqual(drawn.subarray(j, j + 4), full.subarray(i, i + 4));
+        }
+    }
+  }
+});
+
+test("shape-only CPU exports use a single geometry pass even with Ultra and a reflective environment", async (t) => {
+  const messages = [];
+  globalThis.self = {};
+  globalThis.postMessage = (m) => messages.push(m);
+  t.after(() => {
+    delete globalThis.self;
+    delete globalThis.postMessage;
+  });
+  await import("../apps/seamos/trace-worker.js?shape-pass");
+  const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 5, 1];
+  const scene = {
+    type: "render",
+    device: "cpu",
+    revision: 1,
+    sceneRevision: 7,
+    effect: "relief",
+    exposure: 1,
+    samples: 256,
+    width: 8,
+    height: 6,
+    aspect: 4 / 3,
+    fov: 65,
+    tile: { x: 0, y: 0, fullWidth: 8, fullHeight: 6 },
+    focusDistance: 5,
+    matrix,
+    layers: [],
+    range: [0, 1],
+    grid: true,
+    surface: { preset: "cutting-green" },
+    ocean: true,
+    section: null,
+  };
+  await self.onmessage({ data: scene });
+  assert.match(messages[0].backend, /first-surface/);
+  assert.equal(messages.length, 2);
+  const frame = messages[1];
+  assert.equal(frame.sample, 1);
+  assert.equal(frame.samples, 1);
+  assert.ok(frame.heights.every((h) => h === 0));
+  assert.deepEqual([...frame.pixels.slice(0, 4)], [229, 223, 211, 255]);
+});
+
 test("denoising smooths small variations and preserves a contrasting single-pixel trace", async () => {
   const { denoiseFrame } = await import("../apps/seamos/postprocess.js");
   const raw = Uint8ClampedArray.from([70, 90, 74, 237, 75, 91, 71].flatMap((v) => [v, v, v, 255]));

@@ -78,6 +78,8 @@ export class GpuTracer {
       "filmFace",
       "filmRim",
       "tanFov",
+      "shapeOnly",
+      "focusDistance",
       "aspect",
       "waterHeight",
       "layerCount",
@@ -204,6 +206,8 @@ export class GpuTracer {
     gl.uniformMatrix4fv(u.camera, false, scene.matrix);
     gl.uniform1f(u.tanFov, Math.tan((scene.fov * Math.PI) / 360));
     gl.uniform1f(u.aspect, scene.aspect);
+    gl.uniform1i(u.shapeOnly, Number(!!scene.shapeOnly));
+    gl.uniform1f(u.focusDistance, scene.focusDistance ?? 20);
     gl.uniform1f(u.waterHeight, waterLevel);
     gl.uniform1i(u.layerCount, scene.layers.length);
     gl.uniform1i(u.grid, Number(scene.grid));
