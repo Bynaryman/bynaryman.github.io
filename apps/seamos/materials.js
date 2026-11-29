@@ -9,8 +9,7 @@ export const presets = [
   { id: "ultraviolet", name: "Ultraviolet", colors: ["#332740", "#624d83", "#8166a7", "#af80bd", "#dbb7c9", "#b586da", "#71529c", "#e2b6db"] },
   {
     id: "bryce",
-    name: "Bryce",
-    environment: "ocean",
+    name: "Tidal Alloy",
     colors: ["#264855", "#3c8588", "#658897", "#70acac", "#c9bbc8", "#aab5c9", "#a1dfeb", "#f1cba2"],
   },
 ];

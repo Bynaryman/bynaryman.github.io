@@ -1,3 +1,4 @@
+import { cubeFinishes, frameBars, caustic } from "./enclosure.js";
 import { boxHit, silicaIOR } from "./cutaway.js";
 import { coated, metalSurface, heightByte, defaultFinish } from "./surface-effects.js";
 // Whitted-style rays with jittered camera / area light samples. Layer transforms
@@ -86,7 +87,18 @@ function nearest(origin, dir, scene, shadow = false, distanceLimit = Infinity) {
       result = { normal, distance: best, oxide: true };
     }
   }
-  if (!shadow && dir.y < 0) {
+  if (!shadow && scene.cube) {
+    for (const [lo, hi] of scene.cube.boxes) {
+      const hit = boxHit(origin, dir, lo, hi, epsilon);
+      if (hit && hit.distance < best) {
+        best = hit.distance;
+        const normal = new Vector3();
+        normal[hit.axis] = hit.sign;
+        result = { cube: true, normal, distance: best };
+      }
+    }
+  }
+  if (!shadow && scene.floor !== false && dir.y < 0) {
     const distance = (waterLevel - origin.y) / dir.y;
     if (distance > epsilon && distance < best) return { normal: new Vector3(0, 1, 0), distance };
   }
@@ -107,14 +119,19 @@ function trace(origin, dir, scene, depth, heights, pixel) {
   if (!hit) return scene.ocean ? sampleSky(panorama, dir, scene.skyTurn) : studio(dir, scene);
   const point = origin.clone().addScaledVector(dir, hit.distance);
   if (heights && hit.layer) heights[pixel] = heightByte(point.y, scene.range || [0, 1]);
-  const limit = (scene.samples >= 256 ? 10 : maxBounces) + (scene.section?.oxide ? 2 : 0);
-  if (hit.oxide) {
+  const limit = (scene.samples >= 256 ? 10 : maxBounces) + (scene.section?.oxide ? 2 : 0) + (scene.cube ? 2 : 0);
+  if (hit.cube && scene.cube.finish === "wire") {
+    const shade = 0.55 + 0.7 * Math.abs(hit.normal.dot(scene.light));
+    return scene.cube.rgb.map((c) => c * shade);
+  }
+  if (hit.oxide || hit.cube) {
+    const ior = hit.cube ? scene.cube.ior : silicaIOR / (scene.cube?.ior ?? 1);
     const entering = dir.dot(hit.normal) < 0,
       n = hit.normal.clone().multiplyScalar(entering ? 1 : -1);
     const cos = clamp(-dir.dot(n), 0, 1),
-      eta = entering ? 1 / silicaIOR : silicaIOR;
+      eta = entering ? 1 / ior : ior;
     const k = 1 - eta * eta * (1 - cos * cos),
-      f0 = ((silicaIOR - 1) / (silicaIOR + 1)) ** 2;
+      f0 = ((ior - 1) / (ior + 1)) ** 2;
     const pass = k >= 0 && Math.random() > f0 + (1 - f0) * (1 - cos) ** 5;
     const next = pass
       ? dir
@@ -123,7 +140,8 @@ function trace(origin, dir, scene, depth, heights, pixel) {
           .addScaledVector(n, eta * cos - Math.sqrt(k))
       : dir.clone().reflect(n);
     if (depth >= limit) return scene.ocean ? sampleSky(panorama, next, scene.skyTurn) : studio(next, scene);
-    return trace(point.addScaledVector(n, (pass ? -4 : 4) * epsilon), next, scene, depth + 1, pass ? heights : null, pixel);
+    const rgb = trace(point.addScaledVector(n, (pass ? -4 : 4) * epsilon), next, scene, depth + 1, pass ? heights : null, pixel);
+    return pass && hit.cube ? rgb.map((v, i) => v * (1 - scene.cube.dye * (1 - scene.cube.rgb[i]))) : rgb;
   }
   if (scene.ocean && !hit.layer) {
     const normal = waterNormal(point.x, point.z, hit.distance, new Vector3(), scene.water.bands, scene.waveTime);
@@ -179,6 +197,13 @@ function trace(origin, dir, scene, depth, heights, pixel) {
     const tint = scene.filmFace.clone().lerp(scene.filmRim, a * a * (3 - 2 * a));
     c = base.clone().lerp(tint, 0.82);
   }
+  if (scene.cube?.finish === "water") {
+    const v = caustic(point.x, point.y, point.z) * scene.cube.caustics;
+    c = c.clone();
+    c.r += 0.4 * v;
+    c.g += 0.75 * v;
+    c.b += 0.8 * v;
+  }
   const glass = s.type === "glass";
   const direct = Math.max(0, n.dot(light)) * visibility * 1.1;
   const diffuse = 0.26 * ambient + direct;
@@ -186,7 +211,7 @@ function trace(origin, dir, scene, depth, heights, pixel) {
     ? [c.r * (0.26 * ambient + direct * scene.tint.r), c.g * (0.26 * ambient + direct * scene.tint.g), c.b * (0.26 * ambient + direct * scene.tint.b)]
     : [c.r * diffuse, c.g * diffuse * 0.96, c.b * diffuse * 0.89];
   if (!glass && metal < 0.005) return local;
-  let surrounding = 1;
+  let surrounding = scene.cube?.ior ?? 1;
   if (scene.section?.oxide) {
     const adjacent = point.clone().addScaledVector(hit.normal, 8 * epsilon);
     if (["x", "y", "z"].every((k, i) => adjacent[k] > scene.section.lo[i] && adjacent[k] < scene.section.hi[i])) surrounding = silicaIOR;
@@ -236,7 +261,7 @@ function present() {
     pixels[j + 3] = 255;
   }
   if (display.denoise && sample === samples) pixels = denoiseFrame(pixels, width, height);
-  pixels = styleFrame(pixels, width, height, display.effect);
+  pixels = styleFrame(pixels, width, height, display.effect, frame.heights, frame.tile);
   postMessage({ revision, width, height, pixels, heights: frame.heights, sample, samples, displayRevision: display.displayRevision }, [
     pixels.buffer,
   ]);
@@ -249,6 +274,13 @@ async function render(scene) {
   scene.studioSin = Math.sin(angle);
   const lightDirection = scene.motionSunDirection ?? (scene.ocean ? scene.sunDirection : null);
   scene.light = lightDirection ? new Vector3(...lightDirection).normalize() : sun;
+  if (scene.cube) {
+    const c = scene.cube;
+    c.boxes = c.finish === "wire" ? frameBars(c.lo, c.hi) : [[c.lo, c.hi]];
+    c.ior = cubeFinishes[c.finish].ior;
+    c.dye = c.finish === "epoxy" ? 0.48 : 0.15;
+    c.rgb = new Color(c.tint).toArray();
+  }
   scene.tint = new Color(scene.sunlight);
   scene.filmFace = new Color(scene.finish?.face || defaultFinish.face);
   scene.filmRim = new Color(scene.finish?.rim || defaultFinish.rim);
@@ -285,7 +317,7 @@ async function render(scene) {
     }
     // Keep the last complete pass available while the next pass is accumulating.
     if ((scene.tile || (samples >= 256 && sample > 1 && sample % 8 !== 0)) && sample !== samples) continue;
-    frame = { revision, width, height, heights, linear: sample === samples ? accum : accum.slice(), sample, samples };
+    frame = { tile: scene.tile, revision, width, height, heights, linear: sample === samples ? accum : accum.slice(), sample, samples };
     present();
   }
 }
@@ -311,7 +343,7 @@ async function traceScene(scene) {
         );
         if (!active()) return;
         if (!result) continue;
-        frame = { revision: scene.revision, width, height, ...result, sample, samples: scene.samples };
+        frame = { tile: scene.tile, revision: scene.revision, width, height, ...result, sample, samples: scene.samples };
         present();
       }
       return;

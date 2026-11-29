@@ -4,6 +4,24 @@ import { defaultWater, waterLevel } from "./bryce.js";
 // Decode the same panorama for both renderers. Only send the CPU copy when
 // a trace worker actually needs it.
 export async function loadPanorama(sky) {
+  if (sky.lab) {
+    const worker = new Worker(new URL("./sky-worker.js", import.meta.url), { type: "module" });
+    try {
+      const { width, height, pixels } = await new Promise((resolve, reject) => {
+        worker.onmessage = ({ data }) => resolve(data);
+        worker.onerror = () => reject(new Error("Could not generate atmosphere."));
+        worker.postMessage(sky.lab);
+      });
+      const image = document.createElement("canvas");
+      image.width = width;
+      image.height = height;
+      const data = new ImageData(pixels, width, height);
+      image.getContext("2d").putImageData(data, 0, 0);
+      return { image, pixels: data };
+    } finally {
+      worker.terminate();
+    }
+  }
   const image = new Image();
   image.src = new URL("./assets/" + sky.file + ".webp", import.meta.url).href;
   await image.decode();

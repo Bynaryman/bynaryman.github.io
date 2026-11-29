@@ -74,6 +74,12 @@ export function readShot(value = {}, sceneSpacing, appearance) {
     });
   return {
     effects,
+    sunSpeed:
+      Number.isFinite(value?.sunSpeed) && value.sunSpeed >= 0 && value.sunSpeed <= 720
+        ? value.sunSpeed
+        : effects.includes("sun")
+          ? 360 / (Number.isFinite(value.duration) && value.duration >= 0.5 && value.duration <= 60 ? value.duration : 6)
+          : 3,
     keys,
     duration: Number.isFinite(value?.duration) && value.duration >= 0.5 && value.duration <= 60 ? Math.round(value.duration * 2) / 2 : 6,
     size: [360, 720, 1080].includes(value?.size) ? value.size : 720,
@@ -182,6 +188,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
   function state() {
     return {
       effects: ids.filter((id) => $("shot-" + id).checked),
+      sunSpeed: Number($("shot-sun-speed").value),
       keys: [...keys],
       duration: Number($("shot-duration").value),
       size: Number($("shot-size").value),
@@ -193,7 +200,9 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
     };
   }
   function sync() {
-    $("shot-sea").disabled = vp.environment !== "ocean" && !($("shot-keys").checked && keys.some((key) => key.scene?.preset === "bryce"));
+    $("shot-sea").disabled = vp.environment !== "ocean" && !($("shot-keys").checked && keys.some((key) => key.scene?.environment === "ocean"));
+    $("sky-sweep").checked = $("shot-sun").checked;
+    $("shot-sun-speed").parentElement.hidden = !$("shot-sun").checked;
     const useKeys = $("shot-keys").checked,
       selected = list.selectedIndex;
     $("key-controls").hidden = !useKeys;
@@ -240,6 +249,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
     automaticTurntable = !value;
     const s = readShot(value, vp.spacing, appearance);
     for (const id of ids) $("shot-" + id).checked = s.effects.includes(id);
+    setSunSpeed(s.sunSpeed);
     keys = s.keys;
     $("shot-duration").value = s.duration;
     $("shot-size").value = s.size;
@@ -335,7 +345,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
         vp.camera.lookAt(vp.controls.target);
         vp.camera.updateMatrixWorld();
         const ocean = vp.environment === "ocean";
-        const sweep = effects.has("sun") ? loop : 0;
+        const sweep = effects.has("sun") ? (seconds * shot.sunSpeed) / 360 : 0;
         const skyTurn = sweep - (ocean ? vp.sky.turn : 0);
         const waveTime = ocean && effects.has("sea") ? turn * loop : 0;
         const traceLight = ocean ? new Vector3(...sunDirection(vp.sky)) : new Vector3(-0.45, 0.83, 0.34);
@@ -457,6 +467,21 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
   }
+  function setSunSpeed(speed) {
+    for (const id of ["shot-sun-speed", "sky-speed"]) {
+      const input = $(id);
+      input.max = Math.max(60, speed);
+      input.value = speed;
+      input.style.setProperty("--fill", (100 * speed) / Number(input.max) + "%");
+      $(id + "-value").textContent = Number(speed.toFixed(2)) + "°/s";
+    }
+  }
+  for (const id of ["shot-sun-speed", "sky-speed"]) $(id).oninput = (e) => setSunSpeed(Number(e.target.value));
+  $("sky-sweep").onchange = (e) => {
+    $("shot-sun").checked = e.target.checked;
+    sync();
+  };
+  setSunSpeed(3);
   for (const id of ids) $("shot-" + id).onchange = sync;
   $("shot-orbit").onchange = () => {
     automaticTurntable = false;

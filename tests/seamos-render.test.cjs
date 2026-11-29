@@ -458,7 +458,10 @@ test("scene keys share complete visual states and sample continuous and stepped 
   const { defaultCut } = await import("../apps/seamos/cutaway.js");
   const { defaultWater } = await import("../apps/seamos/bryce.js");
   const { readShot, cameraAt } = await import("../apps/seamos/movie.js");
+  const { defaultCube } = await import("../apps/seamos/enclosure.js");
   const layout = {
+    environment: "studio",
+    cube: defaultCube,
     preset: "chrome",
     custom: false,
     view: "front",
@@ -483,7 +486,8 @@ test("scene keys share complete visual states and sample continuous and stepped 
   const camera = { target: [0, 0, 0], position: [0, 1, 4], fov: 30 };
   const scene = {
     ...layout,
-    preset: "bryce",
+    preset: "ultraviolet",
+    environment: "ocean",
     exposure: 1.5,
     effect: "ink",
     grid: false,
@@ -521,4 +525,48 @@ test("scene keys share complete visual states and sample continuous and stepped 
   assert.ok(mid.sky[1] < 1e-12 || 1 - mid.sky[1] < 1e-12);
   assert.equal(b.scene.layers[1][1], false);
   assert.deepEqual(cameraAt(shot.keys, 0).scene, layout);
+});
+
+test("environments migrate from old links and stay independent of the material preset", async () => {
+  const { readEnvironment } = await import("../apps/seamos/scene-state.js");
+  const { readShot } = await import("../apps/seamos/movie.js");
+  assert.equal(readEnvironment({ preset: "bryce" }), "ocean");
+  assert.equal(readEnvironment({ preset: "chrome" }), "studio");
+  for (const env of ["studio", "ocean", "none", "cube"]) assert.equal(readEnvironment({ preset: "ultraviolet", environment: env }), env);
+  assert.equal(readShot().sunSpeed, 3);
+  assert.equal(readShot({ duration: 4, effects: ["sun"] }).sunSpeed, 90);
+  assert.equal(readShot({ duration: 4, effects: ["sun"], sunSpeed: 0 }).sunSpeed, 0);
+});
+
+test("sky and water recipes reproduce a shuffled look from a shared view", async () => {
+  const { sharedSky, skyState, skyKey, randomSky, waterPreset, randomWater, sharedWater, defaultWater } = await import("../apps/seamos/bryce.js");
+  const { paintSky } = await import("../apps/seamos/sky-worker.js");
+  const named = sharedSky("Moonlit banks"),
+    variant = randomSky(named);
+  assert.equal(named.lab.moon, true);
+  assert.deepEqual(skyState(sharedSky(...skyState(variant))), skyState(variant));
+  assert.equal(skyKey(named), skyKey(sharedSky(named.name, 0.5)));
+  const pixels = paintSky(variant.lab, 96, 48);
+  assert.deepEqual(pixels, paintSky(sharedSky(...skyState(variant)).lab, 96, 48));
+  assert.notDeepEqual(pixels, paintSky({ ...variant.lab, seed: variant.lab.seed + 1, low: 0.7 }, 96, 48));
+  const water = randomWater(defaultWater);
+  assert.deepEqual(sharedWater(water), water);
+  assert.notDeepEqual(water, waterPreset(water.name));
+});
+
+test("cube frame encloses the chip and drafting paper lines align across export tiles", async () => {
+  const { frameBars, enclosureBounds } = await import("../apps/seamos/enclosure.js");
+  const { styleFrame } = await import("../apps/seamos/postprocess.js");
+  const { lo, hi, side } = enclosureBounds([8, 5], 2, 1.25);
+  assert.equal(side, 10);
+  assert.deepEqual(lo, [-5, -4, -5]);
+  assert.deepEqual(hi, [5, 6, 5]);
+  assert.equal(frameBars(lo, hi).length, 12);
+  const raw = new Uint8ClampedArray(41 * 4).fill(130),
+    heights = new Uint8Array(41).fill(170);
+  const full = styleFrame(raw, 41, 1, "blueprint", heights, { x: 0, y: 6 });
+  const tile = styleFrame(raw.slice(40), 31, 1, "blueprint", heights.slice(10), { x: 10, y: 6 });
+  assert.deepEqual(full.slice(40), tile);
+  assert.notEqual(tile[0], tile[40]);
+  assert.notDeepEqual(styleFrame(raw, 41, 1, "topography", heights), styleFrame(raw, 41, 1, "topography", new Uint8Array(41)));
 });

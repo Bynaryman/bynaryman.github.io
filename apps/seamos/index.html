@@ -162,15 +162,20 @@
               <h1 id="scene-name">Prism core</h1>
               <div class="file-meta"><span id="file-type">GDSII</span><span id="filename">prism_core.gds</span></div>
             </div>
-            <div class="camera-select">
-              <i data-icon="cube"></i
-              ><select id="view" aria-label="Camera view">
-                <option value="perspective">Perspective</option>
-                <option value="horizon">Horizon</option>
-                <option value="top">Top view</option>
-                <option value="front">Front view</option>
-                <option id="cut-view" value="cut" hidden>Cut face</option>
-              </select>
+            <div class="viewport-actions">
+              <button id="gallery-toggle" class="shuffle" aria-expanded="true" aria-controls="preset-library">
+                <i data-icon="swatches"></i>Presets
+              </button>
+              <div class="camera-select">
+                <i data-icon="cube"></i
+                ><select id="view" aria-label="Camera view">
+                  <option value="perspective">Perspective</option>
+                  <option value="horizon">Horizon</option>
+                  <option value="top">Top view</option>
+                  <option value="front">Front view</option>
+                  <option id="cut-view" value="cut" hidden>Cut face</option>
+                </select>
+              </div>
             </div>
           </div>
           <div id="viewport">
@@ -216,10 +221,13 @@
             <div id="drop-overlay" hidden><i data-icon="folder"></i>Open this layout</div>
           </div>
         </section>
-        <details class="library fold" id="preset-library" open>
-          <summary class="library-head">
-            <h2 id="presets-title"><i data-icon="swatches"></i> Render presets</h2>
-          </summary>
+        <section class="library" id="preset-library" aria-labelledby="presets-title">
+          <div class="library-head">
+            <h2 id="presets-title"><i data-icon="swatches"></i> Layer presets</h2>
+            <div class="gallery-actions">
+              <button class="shuffle" id="gallery-dock">Move to inspector</button><button class="shuffle" id="gallery-close">Hide</button>
+            </div>
+          </div>
           <div class="shuffle-actions">
             <button id="shuffle-palette" class="shuffle" disabled title="Randomize colors across all layers and keep their finishes">
               <i data-icon="dice"></i>Shuffle palette
@@ -229,7 +237,7 @@
             </button>
           </div>
           <div class="presets" id="presets"></div>
-        </details>
+        </section>
       </div>
       <aside class="inspector" aria-label="Layout inspector">
         <div class="panel-title">
@@ -344,6 +352,10 @@
               <label><input type="checkbox" role="switch" id="shot-slice" />Follow the slice</label>
               <label><input type="checkbox" role="switch" id="shot-keys" />Scene keyframes</label>
             </fieldset>
+            <div class="range-row">
+              <label for="shot-sun-speed">Sun sweep speed</label><output id="shot-sun-speed-value" for="shot-sun-speed"></output
+              ><input type="range" id="shot-sun-speed" min="0" max="60" step="0.5" value="3" />
+            </div>
           </details>
           <details class="inspector-section fold" id="key-controls" open hidden>
             <summary id="camera-path-heading">Keyframe path</summary>
@@ -396,6 +408,101 @@
             <p id="movie-hint" class="mode-hint"></p>
           </details>
         </div>
+        <details class="inspector-section fold" id="environment-settings" open>
+          <summary>Environment</summary>
+          <label for="environment" class="control-label">Surroundings</label>
+          <select id="environment">
+            <option value="studio">Grid studio</option>
+            <option value="none">Empty</option>
+            <option value="ocean">Bryce ocean</option>
+            <option value="cube">Display cube</option>
+          </select>
+          <div id="cube-settings" hidden>
+            <label for="cube-finish" class="control-label">Cube material</label>
+            <select id="cube-finish">
+              <option value="wire">Wireframe</option>
+              <option value="glass">Clear glass</option>
+              <option value="epoxy">Cast epoxy</option>
+              <option value="water">Water with caustics</option>
+            </select>
+            <div class="lighting-colors">
+              <label>Tint <input type="color" id="cube-tint" /></label>
+            </div>
+            <div class="range-row">
+              <label for="cube-size">Cube size</label><output id="cube-size-value" for="cube-size"></output
+              ><input type="range" id="cube-size" min="102" max="200" step="1" value="116" />
+            </div>
+            <div class="range-row">
+              <label for="cube-caustics">Caustic strength</label><output id="cube-caustics-value" for="cube-caustics"></output
+              ><input type="range" id="cube-caustics" min="0" max="100" step="1" value="0" />
+            </div>
+          </div>
+        </details>
+        <details class="inspector-section fold" id="bryce-variations" open hidden>
+          <summary>Sky Lab</summary>
+          <label class="control-label" for="sky-name">Sky preset</label>
+          <div class="lab-picker">
+            <select id="sky-name"></select
+            ><button class="shuffle" id="shuffle-sky" aria-label="Shuffle sky" title="Generate a new sky"><i data-icon="dice"></i>Shuffle</button>
+          </div>
+          <details class="fold lab-fold" id="atmosphere-settings">
+            <summary>Atmosphere</summary>
+            <p class="mode-hint" id="photo-atmosphere" hidden>
+              Rotation turns the photo panorama. Editing its atmosphere generates a procedural sky.
+            </p>
+            <div class="range-row">
+              <label for="sky-turn">Sky rotation</label><output id="sky-turn-value" for="sky-turn"></output
+              ><input type="range" id="sky-turn" min="0" max="360" step="1" value="0" />
+            </div>
+            <div class="range-row">
+              <label for="sky-elevation">Sun / moon elevation</label><output id="sky-elevation-value" for="sky-elevation"></output
+              ><input type="range" id="sky-elevation" min="1" max="80" step="1" value="0" />
+            </div>
+            <div class="range-row">
+              <label for="sky-low">Low cumulus</label><output id="sky-low-value" for="sky-low"></output
+              ><input type="range" id="sky-low" min="0" max="100" step="1" value="0" />
+            </div>
+            <div class="range-row">
+              <label for="sky-high">High cirrus</label><output id="sky-high-value" for="sky-high"></output
+              ><input type="range" id="sky-high" min="0" max="100" step="1" value="0" />
+            </div>
+            <div class="range-row">
+              <label for="sky-haze">Haze</label><output id="sky-haze-value" for="sky-haze"></output
+              ><input type="range" id="sky-haze" min="0" max="100" step="1" value="0" />
+            </div>
+            <div class="range-row">
+              <label for="sky-night">Nightfall</label><output id="sky-night-value" for="sky-night"></output
+              ><input type="range" id="sky-night" min="0" max="100" step="1" value="0" />
+            </div>
+            <div class="range-row">
+              <label for="sky-stars">Star density</label><output id="sky-stars-value" for="sky-stars"></output
+              ><input type="range" id="sky-stars" min="0" max="100" step="1" value="0" />
+            </div>
+            <label class="lab-check"><input id="sky-moon" type="checkbox" />Moon at night</label>
+          </details>
+          <label class="control-label" for="water-name">Water preset</label>
+          <div class="lab-picker">
+            <select id="water-name"></select
+            ><button class="shuffle" id="shuffle-water" aria-label="Shuffle water" title="Generate a new water">
+              <i data-icon="dice"></i>Shuffle
+            </button>
+          </div>
+          <details class="fold lab-fold" id="waves-settings">
+            <summary>Water surface</summary>
+            <div class="lighting-colors">
+              <label>Water tint <input id="water-tint" type="color" /></label>
+            </div>
+            <div class="range-row">
+              <label for="water-height">Wave strength</label><output id="water-height-value" for="water-height"></output
+              ><input type="range" id="water-height" min="5" max="250" step="1" value="100" />
+            </div>
+          </details>
+          <label class="lab-check"><input type="checkbox" id="sky-sweep" />Animate sun in movies</label>
+          <div class="range-row">
+            <label for="sky-speed">Movie sun speed</label><output id="sky-speed-value" for="sky-speed"></output
+            ><input type="range" id="sky-speed" min="0" max="60" step="0.5" value="3" />
+          </div>
+        </details>
         <details class="inspector-section fold advanced-only" id="scene-settings" open>
           <summary>Scene settings</summary>
           <div class="variation lighting-toggle">
@@ -425,6 +532,8 @@
             <option value="off">None</option>
             <option value="ink">Ink edges</option>
             <option value="blueprint">Blueprint</option>
+            <option value="topography">Layer topography</option>
+            <option value="duotone">Copper duotone</option>
           </select>
           <div class="variation lighting-toggle">
             <label><input id="film-enabled" type="checkbox" /> Iridescent metal</label>
@@ -461,17 +570,6 @@
           <div class="range-row">
             <label for="exposure">Exposure</label><output for="exposure" id="exposure-value"></output
             ><input type="range" id="exposure" min="0.35" max="2" step=".05" value="1.05" />
-          </div>
-        </details>
-        <details class="inspector-section fold advanced-only" id="bryce-variations" open hidden>
-          <summary>Bryce environment</summary>
-          <div class="variation">
-            <button class="shuffle" id="shuffle-sky"><i data-icon="dice"></i>Shuffle sky</button
-            ><output id="sky-name" aria-live="polite">Sunset</output>
-          </div>
-          <div class="variation">
-            <button class="shuffle" id="shuffle-water"><i data-icon="dice"></i>Shuffle water</button
-            ><output id="water-name" aria-live="polite">Sunset ripples</output>
           </div>
         </details>
         <details class="inspector-section render-section fold" id="renderer-settings" open>
