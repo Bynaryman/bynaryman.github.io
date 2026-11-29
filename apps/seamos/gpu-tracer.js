@@ -1,3 +1,4 @@
+import { gridGLSL } from "./ground-grid.js";
 import { cubeFinishes } from "./enclosure.js";
 import { silicaIOR } from "./cutaway.js";
 import { coated, metalSurface, defaultFinish } from "./surface-effects.js";
@@ -44,7 +45,10 @@ export class GpuTracer {
     this.adapterName = adapterName;
     this.limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     this.program = gl.createProgram();
-    const shaders = [compile(gl, gl.VERTEX_SHADER, vertexShader), compile(gl, gl.FRAGMENT_SHADER, source)];
+    const shaders = [
+      compile(gl, gl.VERTEX_SHADER, vertexShader),
+      compile(gl, gl.FRAGMENT_SHADER, source.replace("#include <ground_grid>", gridGLSL)),
+    ];
     for (const shader of shaders) gl.attachShader(this.program, shader);
     gl.linkProgram(this.program);
     if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.program));

@@ -709,11 +709,6 @@ $("fit").onclick = () => vp.setView($("view").value);
 $("view").onchange = () => vp.setView($("view").value);
 $("minus").onclick = () => vp.zoom(1.2);
 $("plus").onclick = () => vp.zoom(1 / 1.2);
-$("grid").onclick = () => {
-  vp.grid.visible = !vp.grid.visible;
-  $("grid").setAttribute("aria-pressed", String(vp.grid.visible));
-  vp.update();
-};
 $("scene").onkeydown = (e) => {
   const actions = {
     f: () => $("fit").click(),
@@ -855,7 +850,7 @@ function captureAppearance() {
     cut: { ...vp.cut },
     finish: { ...vp.finish },
     scan: { ...vp.scan, phase: vp.scanPosition() },
-    grid: vp.grid.visible,
+    grid: { ...vp.grids },
     view: $("view").value,
     environment: vp.environment,
     cube: { ...vp.cube },
@@ -917,8 +912,7 @@ function applyAppearance(s) {
   if (!sameFields(s.finish, vp.finish)) vp.setFinish(s.finish);
   const { phase, ...scan } = s.scan;
   vp.setScan(scan, phase);
-  vp.grid.visible = s.grid;
-  vp.gridUniform.value = Number(s.grid);
+  vp.setGrids(s.grid);
   vp.setDisplay(s.exposure, vp.denoise, s.effect);
 }
 function showAppearance(s) {
