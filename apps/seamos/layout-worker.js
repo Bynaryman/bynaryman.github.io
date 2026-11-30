@@ -103,7 +103,7 @@ function meshLayout(layout, frame) {
     })
     .filter((layer) => layer.count);
   if (!layers.length && !frame) throw new Error("This cell contains no drawable polygons.");
-  return { name: layout.name, cells: layout.cells, roots: layout.roots, cellNames: layout.cellNames, width, height, layers };
+  return { name: layout.name, origin: [cx, cy], cells: layout.cells, roots: layout.roots, cellNames: layout.cellNames, width, height, layers };
 }
 // Mesh each cell definition once in its own coordinate system. Each placement
 // stores a footprint transform followed by its branch and functional class.
@@ -160,6 +160,7 @@ function meshShared(layout) {
     scale = 10 / Math.max(width, height);
   if (!Number.isFinite(scale) || scale <= 0) throw new Error("This cell contains no drawable polygons.");
   const layers = new Map();
+  const peRects = [];
   for (const t of templates) {
     const regular = [],
       mirrored = [];
@@ -171,6 +172,13 @@ function meshShared(layout) {
       const flip = a * d - b * c < 0,
         sign = flip ? -1 : 1;
       if (t.pe) owners[Number(flip)].push(t.pe[i / 8]);
+      if (t.pe?.[i / 8]) {
+        const xMid = (a * cx + c * cy + x - left - width / 2) * scale,
+          zMid = -(b * cx + d * cy + y - bottom - height / 2) * scale;
+        const halfX = ((Math.abs(a) * (t.box.right - t.box.left) + Math.abs(c) * (t.box.top - t.box.bottom)) * scale) / 2;
+        const halfZ = ((Math.abs(b) * (t.box.right - t.box.left) + Math.abs(d) * (t.box.top - t.box.bottom)) * scale) / 2;
+        peRects.push(xMid - halfX, zMid - halfZ, xMid + halfX, zMid + halfZ, t.pe[i / 8] - 1);
+      }
       (flip ? mirrored : regular).push(
         a * sign,
         -b * sign,
@@ -220,6 +228,8 @@ function meshShared(layout) {
   if (!layers.size) throw new Error("This cell contains no drawable polygons.");
   return {
     name: layout.name,
+    origin: [left + width / 2, bottom + height / 2],
+    peRects: new Float32Array(peRects),
     cells: layout.cells,
     roots: layout.roots,
     cellNames: layout.cellNames,
@@ -235,8 +245,11 @@ self.onmessage = async ({ data }) => {
     });
     const mesh = layout.templates ? meshShared(layout) : meshLayout(layout);
     mesh.peMapped = !!layout.peMapped;
+    // The recording is from the integer submission, distinct from the FP8 placements.
+    mesh.design02Recording = layout.peMapped === "87933de7f59e05b2f48b991cd517f38a5c976382015984e13f04121329d09bae";
     mesh.format = new Uint8Array(data.buffer)[0] === 37 ? "OASIS" : "GDSII";
     const buffers = new Set();
+    if (mesh.peRects) buffers.add(mesh.peRects.buffer);
     for (const layer of mesh.layers) {
       for (const part of layer.parts ?? [layer]) {
         for (const array of [part.positions, part.indices, part.spans, part.placements, part.pe]) if (array) buffers.add(array.buffer);

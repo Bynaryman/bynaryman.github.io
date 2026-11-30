@@ -23,5 +23,5 @@ export async function assignProcessingElements(templates, names) {
     t.pe ??= new Uint8Array(t.placements.length / 8);
     t.pe[index] = Number(owners[i]);
   }
-  return true;
+  return digest;
 }

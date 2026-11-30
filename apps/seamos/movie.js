@@ -10,7 +10,7 @@ import { scanPhase } from "./surface-effects.js";
 
 const turn = 2 * Math.PI;
 const up = new Vector3(0, 1, 0);
-const ids = ["orbit", "sun", "sea", "slice", "keys"];
+const ids = ["orbit", "sun", "sea", "slice", "keys", "signals"];
 const $ = (id) => document.getElementById(id);
 
 function captureKey(vp) {
@@ -285,6 +285,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
     if (!trace && !vp.renderer) return;
     const effects = new Set(shot.effects);
     if ($("shot-sea").disabled) effects.delete("sea");
+    if ($("shot-signals").disabled) effects.delete("signals");
     if (effects.has("keys") && keys.length < 2) return;
     const control = new AbortController(),
       signal = control.signal;
@@ -299,6 +300,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       r = vp.renderer,
       ratio = r?.getPixelRatio(),
       aspect = vp.camera.aspect;
+    let signalMovie;
     let worker, encoder, blob, sentColors, sentSky;
     try {
       vp.movieActive = true;
@@ -309,6 +311,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       $("movie-status").textContent = record ? "Preparing export…" : "Playing…";
       $("preview-transport").hidden = record;
       dialog.showModal();
+      if (effects.has("signals")) signalMovie = await vp.prepareSignalMovie(Math.round(shot.duration * shot.fps), signal);
       const [w, h] = movieSize(record ? shot.size : Math.min(shot.size, 450));
       canvas.width = w;
       canvas.height = h;
@@ -326,6 +329,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       const authoredSlice = keyed && shot.keys.some((k) => k.scene.cut.enabled && k.scene.cut.position !== firstCut.position);
       let phaseAtFrame = phase;
       function pose(t, loop, seconds) {
+        signalMovie?.show(t);
         const key = keyed ? cameraAt(shot.keys, t, shot.duration) : base;
         let frameCut = key.scene?.cut ?? cut;
         if (effects.has("slice")) {
@@ -375,6 +379,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       function preview() {
         vp.drawPreview(phaseAtFrame, vp.camera);
         ctx.drawImage(vp.canvas, 0, 0, w, h);
+        vp.signalOverlay?.composite(ctx, vp.camera);
       }
       if (record) {
         encoder = await movieEncoder(canvas, shot.fps, shot.quality);
@@ -410,6 +415,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
               },
               motion
             );
+            vp.signalOverlay?.composite(ctx, vp.camera);
           } else preview();
           signal.throwIfAborted();
           await encoder.add(i);
@@ -439,6 +445,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       try {
         await encoder?.close();
       } finally {
+        signalMovie?.restore();
         if (keyed) applyAppearance(initial.scene);
         else if (effects.has("slice")) vp.setCut(cut);
         vp.keyLight.position.copy(light);

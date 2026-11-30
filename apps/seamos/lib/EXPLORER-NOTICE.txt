@@ -1,0 +1,12 @@
+Tiny Tapeout Explorer by Alexander Mordvintsev and contributors
+https://github.com/TinyTapeout/tiny-explorer/tree/11154395b790e4d0aacf3d8f402fc02525047712
+signal-explorer.wasm is the unmodified web/explorer.wasm from that revision.
+See EXPLORER-LICENSE.txt and the gdstk, Clipper, miniz and WASI notices in PARSER-LICENSES.txt.
+
+assets/design02.oas is the published integer layout by Louis Ledoux and Patrice Quinton,
+https://github.com/Bynaryman/ttsky26e-mmalpha (Apache-2.0).
+
+assets/design02-activity.vcd was recorded from the Design02 integer powered netlist
+(ttsky26e-mmalpha submission 82767709651209aa73d9e9523e5a7b1594906dd1)
+with Icarus Verilog, the SKY130 HD functional cell library, and the board's
+zero, identity, asymmetric, swap rows and wraparound test vectors.

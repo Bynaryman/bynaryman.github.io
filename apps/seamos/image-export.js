@@ -136,6 +136,7 @@ export async function renderImage(vp, { width, height, trace, samples, format, q
   try {
     if (trace) await traceTiles(vp, ctx, width, height, samples, phase, signal, progress);
     else preview(vp, ctx, width, height, phase);
+    vp.signalOverlay?.composite(ctx, vp.camera);
     signal.throwIfAborted();
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, format, quality));
     signal.throwIfAborted();

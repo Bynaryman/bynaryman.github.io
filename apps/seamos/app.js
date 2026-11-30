@@ -1,3 +1,4 @@
+import { signalPanel } from "./signals.js";
 import { profileControls } from "./profile-controls.js";
 import { readProfile } from "./extrusion-profile.js";
 import { readHeatmap } from "./heatmap.js";
@@ -43,6 +44,7 @@ const vp = new Viewport($("scene"), $("traced"), (message, failed) => {
     showMode();
   }
 });
+const signals = signalPanel(vp, showRange);
 const syncProfiles = profileControls(vp, showRange);
 const frameGuide = exportFrameGuide(vp, () => imageDimensions($("export-dialog").open ? $("export-renderer").value === "trace" : !!vp.trace));
 const movie = moviePanel(vp, {
@@ -256,7 +258,7 @@ inspectorDepth.onclick = () => {
     localStorage.setItem("seamos-inspector", depth);
   } catch {}
 };
-const tabs = ["material", "cells", "layers", "motion"];
+const tabs = ["material", "cells", "layers", "signals", "motion"];
 function switchTab(active) {
   if (active === "motion" && $("motion-tab").getAttribute("aria-selected") !== "true") frameGuide.select("movie");
   for (const name of tabs) {
@@ -363,6 +365,7 @@ function install(mesh, file, cellChange) {
   $("dimensions").textContent = fmt.format(mesh.width) + " × " + fmt.format(mesh.height) + " µm";
   if (!cellChange) switchTab("material");
   vp.setLayout(layers, mesh.width, mesh.height, mesh.cellNames.some((n) => n.startsWith("sky130_")) && hasWiring(layers));
+  signals.install(mesh, file);
   syncCut();
   movie.restore();
   environment.show();
@@ -892,6 +895,7 @@ function sceneState() {
     filename: currentFile.name,
     cell: currentCell,
     movie: movie.state(),
+    signals: signals.shared(),
     spacing: vp.spacing,
     trace: !!vp.trace,
     samples: vp.samples,
@@ -1027,6 +1031,7 @@ async function prepareShare() {
       !file.sample && !address
         ? "Includes the layout bytes. Anyone with this link can open the chip." + (url.length > 8000 ? " A hosted URL makes a shorter link." : "")
         : "Includes the camera, materials, visibility and scene settings.";
+    $("share-status").textContent += signals.shareNote();
   } catch (error) {
     if (ticket === shareRequest)
       $("share-status").textContent =
@@ -1073,7 +1078,10 @@ async function openInitial() {
   try {
     await movie.stop();
     if (request !== id) return;
-    const { state, file } = await readView(url);
+    const { state, file: linkedFile } = await readView(url);
+    const file =
+      linkedFile ??
+      (!state && url.searchParams.get("example") === "design02" ? await remoteFile(new URL("./assets/design02.oas", location.href).href) : null);
     if (request !== id) return;
     const p = presets.find((p) => p.id === (state?.preset || url.searchParams.get("preset")));
     if (p) selectPreset(p);
@@ -1124,6 +1132,12 @@ async function openInitial() {
       switchTab("cells");
       $("cell-colors").open = true;
       if (!vp.cut.enabled) revealPE();
+    }
+    const signalMode = state?.signals?.mode ?? (!state && url.searchParams.get("signals"));
+    if (["live", "replay"].includes(signalMode) && (file ? currentFile === file : currentFile?.sample)) {
+      switchTab("signals");
+      $("signal-settings").open = true;
+      signals.select(signalMode, Number.isSafeInteger(state?.signals?.time) ? state.signals.time : 0);
     }
     if (!state && vp.cut.enabled && url.searchParams.get("focus") === "via" && currentFile && (file ? currentFile === file : currentFile.sample))
       focusVia();
