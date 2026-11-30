@@ -538,7 +538,7 @@ select {
 }
 .tabs {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.8fr) minmax(0, 1.22fr) minmax(0, 1fr);
+  grid-template-columns: 1.12fr 0.8fr 1fr 1fr 1fr;
   gap: 3px;
   margin: 13px 8px 0;
 }
@@ -1514,4 +1514,79 @@ html:not([data-inspector="advanced"]) .advanced-only {
   border: 1px solid var(--line);
   background: var(--surface);
   cursor: pointer;
+}
+
+#signal-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.signal-actions,
+.signal-buses,
+.signal-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 9px 0;
+}
+.signal-buses label,
+.signal-actions label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+}
+.signal-buses input,
+.signal-actions input {
+  width: 4.2rem;
+}
+.signal-actions select {
+  width: auto;
+}
+.signal-readout {
+  font: 0.76rem var(--mono);
+}
+.signal-readout span {
+  border: 1px solid var(--line);
+  padding: 3px 5px;
+}
+#signal-visible-row {
+  display: block;
+}
+#signals-panel .lab-picker input {
+  min-width: 0;
+  width: 100%;
+}
+#vcd-probe-value {
+  font: 0.84rem var(--mono);
+  overflow-wrap: anywhere;
+}
+#signal-demo {
+  text-decoration: none;
+}
+#vcd-probe-value {
+  flex: none;
+  max-width: 45%;
+}
+#signal-pes span {
+  border-left: 3px solid var(--pe-color);
+}
+#signal-pes span:nth-child(1) {
+  --pe-color: #57aeff;
+}
+#signal-pes span:nth-child(2) {
+  --pe-color: #33c99a;
+}
+#signal-pes span:nth-child(3) {
+  --pe-color: #ffb74a;
+}
+#signal-pes span:nth-child(4) {
+  --pe-color: #cc86ed;
+}
+#scene.picking-wire {
+  cursor: crosshair;
 }

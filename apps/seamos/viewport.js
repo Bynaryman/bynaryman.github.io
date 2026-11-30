@@ -695,6 +695,7 @@ export class Viewport {
     return this.guideCamera;
   }
   drawPreview(phase = this.scanPosition(), camera = this.displayCamera(), reuse = false) {
+    this.signalOverlay?.draw(camera);
     if (!this.renderer) return;
     if (!reuse) {
       this.cachedGeometry = null;

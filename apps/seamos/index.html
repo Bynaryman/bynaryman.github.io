@@ -185,6 +185,7 @@
               tabindex="0"
             ></canvas>
             <canvas id="traced" hidden aria-hidden="true"></canvas>
+            <canvas id="signal-overlay" hidden aria-hidden="true"></canvas>
             <div id="camera-frame" aria-hidden="true" hidden></div>
             <div id="frame-tools" hidden>
               <select id="frame-source" aria-label="Export frame source">
@@ -276,6 +277,7 @@
           <button id="material-tab" role="tab" aria-selected="true" aria-controls="material-panel">Material</button>
           <button id="cells-tab" role="tab" aria-selected="false" aria-controls="cells-panel">Cells</button>
           <button id="layers-tab" role="tab" aria-selected="false" aria-controls="layers-panel">Layers <span id="layer-count">–</span></button>
+          <button id="signals-tab" role="tab" aria-selected="false" aria-controls="signals-panel">Signals</button>
           <button id="motion-tab" role="tab" aria-selected="false" aria-controls="motion-panel">Motion</button>
         </div>
         <div id="material-panel" role="tabpanel" aria-labelledby="material-tab">
@@ -367,6 +369,90 @@
             <ul id="cell-legend" aria-label="Cell colors" hidden></ul>
           </details>
         </div>
+        <div id="signals-panel" role="tabpanel" aria-labelledby="signals-tab" hidden>
+          <details class="inspector-section fold" id="signal-settings" open>
+            <summary>Signal activity</summary>
+            <label class="control-label" for="signal-mode">Source</label>
+            <select id="signal-mode">
+              <option value="off">Off</option>
+              <option value="live">Live propagation</option>
+              <option value="replay">Waveform replay</option>
+            </select>
+            <p id="signal-status" class="mode-hint" role="status"></p>
+            <a class="shuffle" id="signal-demo" href="?example=design02&amp;signals=replay">Open Design02 signal demo</a>
+            <div id="signal-example" hidden>
+              <label class="control-label" for="signal-vector">Design02 transaction</label>
+              <div class="lab-picker">
+                <select id="signal-vector"></select
+                ><button class="shuffle" id="signal-run-vector">Run example</button>
+              </div>
+              <output id="signal-result" class="mode-hint"></output>
+            </div>
+            <div id="live-controls" hidden>
+              <label class="control-label" for="signal-input">Drive input</label>
+              <div class="lab-picker">
+                <select id="signal-input"></select
+                ><button id="signal-toggle" class="shuffle">Toggle</button>
+              </div>
+              <div class="signal-buses" id="signal-buses">
+                <label>UI byte <input id="signal-ui" type="number" min="0" max="255" value="0" /></label
+                ><label>UIO input byte <input id="signal-uio" type="number" min="0" max="255" value="0" /></label>
+              </div>
+              <div class="signal-actions">
+                <button class="shuffle" id="signal-wave">Step wave</button><button class="shuffle" id="signal-settle">Settle</button>
+                <button class="shuffle" id="signal-edge">Clock edge</button><button class="shuffle" id="signal-cycle">Clock cycle</button
+                ><button class="shuffle" id="signal-reset">Reset chip</button>
+              </div>
+              <div class="signal-actions">
+                <button id="signal-clock" class="shuffle">Run clock</button
+                ><label>Hz <input type="number" id="signal-hz" value="2" min="0.25" max="30" step=".25" /></label>
+              </div>
+              <p class="mode-hint" id="signal-caveat">Wave steps show logic settling. They use no calibrated wire delay.</p>
+            </div>
+            <div id="replay-controls" hidden>
+              <div class="signal-actions">
+                <button class="shuffle" id="vcd-demo">Design02 recording</button><button class="shuffle" id="vcd-open">Open VCD…</button
+                ><input id="vcd-file" type="file" accept=".vcd" hidden />
+              </div>
+              <div id="vcd-transport" hidden>
+                <div class="range-row">
+                  <label for="vcd-time">Trace time</label><output for="vcd-time" id="vcd-time-value"></output
+                  ><input type="range" id="vcd-time" min="0" max="1" value="0" step="1" />
+                </div>
+                <div class="signal-actions">
+                  <button class="shuffle" id="vcd-play">Play trace</button
+                  ><label
+                    >Speed
+                    <select id="vcd-speed">
+                      <option value=".25">¼×</option>
+                      <option value="1" selected>1×</option>
+                      <option value="4">4×</option>
+                    </select></label
+                  >
+                </div>
+                <label class="control-label" for="vcd-probe">Waveform probe</label>
+                <div class="lab-picker">
+                  <input id="vcd-probe" list="vcd-names" autocomplete="off" /><datalist id="vcd-names"></datalist
+                  ><output id="vcd-probe-value"></output>
+                </div>
+                <div id="signal-pes" class="signal-readout"></div>
+              </div>
+            </div>
+            <div id="signal-wire-controls" hidden>
+              <label class="control-label" for="signal-probe">Highlight wires</label>
+              <div class="lab-picker">
+                <select id="signal-probe">
+                  <option value="-1">All mapped wires</option></select
+                ><button id="signal-pick" class="shuffle" aria-pressed="false">Pick in view</button>
+              </div>
+              <div id="signal-pins" class="signal-readout"></div>
+            </div>
+            <label id="signal-visible-row" class="lighting-toggle" hidden
+              ><input type="checkbox" id="signal-visible" checked /> Show activity through layers</label
+            >
+            <p class="mode-hint" id="signal-legend" hidden>High · cyan　 Low · blue　 Changed · amber</p>
+          </details>
+        </div>
         <div id="motion-panel" role="tabpanel" aria-labelledby="motion-tab" hidden>
           <details class="inspector-section fold" id="motion-settings" open>
             <summary id="motion-heading">Animate</summary>
@@ -375,6 +461,7 @@
               <label><input type="checkbox" role="switch" id="shot-sun" />Sun sweep</label>
               <label><input type="checkbox" role="switch" id="shot-sea" />Ocean swell · Bryce</label>
               <label><input type="checkbox" role="switch" id="shot-slice" />Follow the slice</label>
+              <label id="shot-signals-row" hidden><input type="checkbox" role="switch" id="shot-signals" />Replay signal trace</label>
               <label><input type="checkbox" role="switch" id="shot-keys" />Scene keyframes</label>
             </fieldset>
             <div class="range-row">
