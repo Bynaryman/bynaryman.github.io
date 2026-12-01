@@ -1,3 +1,4 @@
+import { drawingControls } from "./drawing-controls.js";
 import { signalPanel } from "./signals.js";
 import { profileControls } from "./profile-controls.js";
 import { readProfile } from "./extrusion-profile.js";
@@ -45,6 +46,7 @@ const vp = new Viewport($("scene"), $("traced"), (message, failed) => {
   }
 });
 const signals = signalPanel(vp, showRange);
+const syncDrawing = drawingControls(vp, showRange);
 const syncProfiles = profileControls(vp, showRange);
 const frameGuide = exportFrameGuide(vp, () => imageDimensions($("export-dialog").open ? $("export-renderer").value === "trace" : !!vp.trace));
 const movie = moviePanel(vp, {
@@ -101,10 +103,8 @@ function updateSceneInputs() {
   $("effect-technical").checked = technical;
   $("effect-ink").checked = ink;
   $("effect-color").value = color;
+  syncDrawing();
   const shape = relief || technical;
-  const hint = $("effect-hint");
-  hint.hidden = !shape;
-  hint.textContent = "Draws the visible chip surfaces in one geometry pass.";
   $("samples-field").hidden = !vp.trace || shape;
   $("spacing").value = vp.spacing;
   showRange("spacing", $("spacing").value + "%");
@@ -118,7 +118,12 @@ function updateMaterials() {
   renderPresets();
 }
 const environment = environmentPanel(vp, movie, notice, showRange);
-presetGallery();
+presetGallery(() => switchTab("material"));
+const materialPreset = $("material-preset");
+materialPreset.add(new Option("Custom materials", "custom"));
+materialPreset.options[0].disabled = true;
+for (const p of presets) materialPreset.add(new Option(p.name, p.id));
+materialPreset.onchange = () => selectPreset(presets.find((p) => p.id === materialPreset.value));
 function selectPreset(p) {
   if (vp.movieActive) return;
   preset = p;
@@ -130,6 +135,7 @@ function selectPreset(p) {
   renderPresets();
 }
 function renderPresets() {
+  materialPreset.value = custom ? "custom" : preset.id;
   $("presets").replaceChildren(
     ...presets.map((p) => {
       const btn = document.createElement("button");
@@ -376,7 +382,7 @@ function install(mesh, file, cellChange) {
   $("export").disabled = false;
   $("shuffle-palette").disabled = false;
   $("shuffle-finishes").disabled = false;
-  $("stack-materials").disabled = false;
+  materialPreset.disabled = false;
   $("share").disabled = false;
   $("shuffle-material").disabled = false;
   $("shuffle-base-color").disabled = false;
@@ -519,7 +525,7 @@ $("shuffle-palette").onclick = () => {
   randomPalette(layers);
   updateMaterials();
 };
-$("stack-materials").onclick = $("shuffle-finishes").onclick = () => {
+$("shuffle-finishes").onclick = () => {
   for (const layer of layers) layer.style = randomMaterial();
   updateMaterials();
 };
@@ -876,6 +882,7 @@ function captureAppearance() {
     effect: vp.effect,
     profile: { ...vp.profile },
     heatmap: vp.heatmap,
+    drawing: { ...vp.drawing },
     cut: { ...vp.cut },
     finish: { ...vp.finish },
     scan: { ...vp.scan, phase: vp.scanPosition() },
@@ -945,7 +952,7 @@ function applyAppearance(s) {
   vp.setScan(scan, phase);
   vp.setGround(s.grid, s.surfaces);
   vp.setProfile(s.profile);
-  vp.setDisplay(s.exposure, vp.denoise, s.effect, s.heatmap);
+  vp.setDisplay(s.exposure, vp.denoise, s.effect, s.heatmap, s.drawing);
 }
 function showAppearance(s) {
   environment.cancel();

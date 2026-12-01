@@ -1,3 +1,4 @@
+import { defaultDrawing } from "./drawing.js";
 import { activeProfile, defaultProfile, profilePositions } from "./extrusion-profile.js";
 import { defaultHeatmap } from "./heatmap.js";
 import { effectSettings, shapeEffect } from "./view-effects.js";
@@ -46,6 +47,7 @@ export class Viewport {
     this.denoise = false;
     this.effect = "off";
     this.heatmap = defaultHeatmap;
+    this.drawing = defaultDrawing;
     this.profile = defaultProfile;
     this.originalPositions = new WeakMap();
     this.geometryVersion = 0;
@@ -703,7 +705,7 @@ export class Viewport {
     }
     const shape = shapeEffect(this.effect);
     const { color } = effectSettings(this.effect);
-    const needsGeometry = shape || this.scan.enabled || color === "blueprint" || color === "topography";
+    const needsGeometry = this.drawing.paper !== "default" || shape || this.scan.enabled || color === "blueprint" || color === "topography";
     const needsColor = !shape && !this.cachedColor && !this.rawPreview;
     if (this.caps.visible && this.capsDirty) this.buildCaps();
     const captureGeometry = needsGeometry && (!this.cachedGeometry || (shape && this.cachedGeometry !== "solid"));
@@ -730,7 +732,7 @@ export class Viewport {
       this.renderer.render(this.world, camera);
       this.rawPreview = true;
     }
-    if (this.effect === "off" && !this.scan.enabled && this.rawPreview) return;
+    if (this.effect === "off" && this.drawing.paper === "default" && !this.scan.enabled && this.rawPreview) return;
     this.previewEffect ??= new PreviewEffect();
     if (this.rawPreview && !this.cachedColor) {
       this.previewEffect.captureColor(this.renderer);
@@ -749,7 +751,7 @@ export class Viewport {
       // A shape view needs sidewalls even when switching from a cached height pass.
       this.cachedGeometry = shape || !this.sharedLayout ? "solid" : "overview";
     }
-    this.previewEffect.draw(this.renderer, camera, this.effect, this.scan, phase, this.heatmap);
+    this.previewEffect.draw(this.renderer, camera, this.effect, this.scan, phase, this.heatmap, this.drawing);
     this.rawPreview = false;
   }
   scanPosition(now = performance.now()) {
@@ -773,7 +775,8 @@ export class Viewport {
     if (this.movieActive) return;
     if (this.trace && !this.traced.hidden) this.paintTrace(phase);
     else if (capture) this.drawPreview(phase, this.displayCamera(), true);
-    else if (this.renderer && scan.enabled) this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, phase, this.heatmap);
+    else if (this.renderer && scan.enabled)
+      this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, phase, this.heatmap, this.drawing);
     if (!scan.enabled || !scan.speed) return;
     let last = 0;
     const tick = (now) => {
@@ -781,7 +784,8 @@ export class Viewport {
         last = now;
         const position = this.scanPosition(now);
         if (this.trace && !this.traced.hidden) this.paintTrace(position);
-        else if (this.renderer && !this.frame) this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, position, this.heatmap);
+        else if (this.renderer && !this.frame)
+          this.previewEffect?.draw(this.renderer, this.camera, this.effect, this.scan, position, this.heatmap, this.drawing);
       }
       this.scanFrame = requestAnimationFrame(tick);
     };
@@ -794,11 +798,16 @@ export class Viewport {
     const pixels = paintScan(f.pixels, f.heights, this.scan, phase, this.scanPixels);
     this.traced.getContext("2d").putImageData(new ImageData(pixels, f.width, f.height), 0, 0);
   }
-  setDisplay(exposure, denoise, effect = this.effect, heatmap = this.heatmap) {
-    if (this.exposure === exposure && this.denoise === denoise && this.effect === effect && this.heatmap === heatmap) return;
+  setDisplay(exposure, denoise, effect = this.effect, heatmap = this.heatmap, drawing = this.drawing) {
+    const drawingChanged = drawing !== this.drawing && Object.keys(defaultDrawing).some((k) => drawing[k] !== this.drawing[k]);
+    if (!drawingChanged && this.exposure === exposure && this.denoise === denoise && this.effect === effect && this.heatmap === heatmap) return;
     const newPass = shapeEffect(this.effect) !== shapeEffect(effect);
     const redraw =
-      this.effect !== effect || this.exposure !== exposure || (effectSettings(effect).color === "topography" && this.heatmap !== heatmap);
+      drawingChanged ||
+      this.effect !== effect ||
+      this.exposure !== exposure ||
+      (effectSettings(effect).color === "topography" && this.heatmap !== heatmap);
+    this.drawing = drawing;
     this.heatmap = heatmap;
     this.effect = effect;
     if (this.exposure !== exposure && this.renderer) {
@@ -823,6 +832,7 @@ export class Viewport {
         denoise,
         effect,
         heatmap,
+        drawing,
       });
   }
   drawAxes() {
@@ -956,6 +966,7 @@ export class Viewport {
       denoise: this.denoise,
       effect: this.effect,
       heatmap: this.heatmap,
+      drawing: this.drawing,
       displayRevision: this.displayRevision,
       layers: this.layers.map(({ y, thickness, visible, style }) => ({
         y,

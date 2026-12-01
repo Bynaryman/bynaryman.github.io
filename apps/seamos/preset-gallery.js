@@ -1,4 +1,4 @@
-export function presetGallery() {
+export function presetGallery(showMaterials) {
   const $ = (id) => document.getElementById(id);
   const library = $("preset-library"),
     toggle = $("gallery-toggle"),
@@ -11,9 +11,9 @@ export function presetGallery() {
     localStorage.setItem("seamos-gallery-seen", "1");
   } catch {}
   function place() {
-    if (side) document.querySelector(".tabs").before(library);
+    if (side) $("palette-settings").after(library);
     else document.querySelector(".work-area").append(library);
-    dock.textContent = side ? "Move below viewport" : "Move to inspector";
+    dock.textContent = side ? "Move below viewport" : "Move to Materials";
   }
   function show(visible) {
     library.hidden = !visible;
@@ -25,10 +25,11 @@ export function presetGallery() {
   toggle.onclick = () => show(library.hidden);
   $("gallery-close").onclick = () => {
     show(false);
-    toggle.focus();
+    (toggle.getClientRects().length ? toggle : document.querySelector('.tabs [aria-selected="true"]')).focus();
   };
   dock.onclick = () => {
     side = !side;
+    if (side) showMaterials();
     place();
     show(true);
     dock.focus({ preventScroll: true });

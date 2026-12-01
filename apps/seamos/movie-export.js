@@ -16,12 +16,16 @@ async function webpPacket(canvas, quality) {
   throw new Error("This browser could not encode video. Try Firefox or Chromium.");
 }
 
+export function movieBitrate(width, height, fps, quality) {
+  const density = { compact: 0.12, balanced: 0.26, high: 0.5 }[quality];
+  return Math.round(width * height * fps * density * Math.min(1, 1080 / height) * Math.min(1, Math.sqrt(30 / fps)));
+}
+
 export async function movieEncoder(canvas, fps, quality) {
   const { BufferTarget, CanvasSource, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output, WebMOutputFormat, canEncodeVideo } =
     await import("./lib/video.js");
   const { width, height } = canvas;
-  const density = { compact: 0.12, balanced: 0.26, high: 0.5 }[quality];
-  const bitrate = Math.round(width * height * fps * density);
+  const bitrate = movieBitrate(width, height, fps, quality);
   let codec;
   for (const candidate of ["vp9", "vp8", "avc"]) {
     if (await canEncodeVideo(candidate, { width, height, bitrate, frameRate: fps })) {

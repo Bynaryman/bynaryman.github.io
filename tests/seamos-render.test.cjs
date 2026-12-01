@@ -604,6 +604,7 @@ test("scene keys share complete visual states and sample continuous and stepped 
     effect: "off",
     profile: { taper: false, rake: false, taperStrength: 0.75, rakeStrength: 0.75 },
     heatmap: "terrain",
+    drawing: (await import("../apps/seamos/drawing.js")).defaultDrawing,
     grid: { studio: true, ocean: false, cube: false, none: false },
     surfaces: {},
     layers: [
@@ -627,6 +628,7 @@ test("scene keys share complete visual states and sample continuous and stepped 
     preset: "ultraviolet",
     environment: "ocean",
     exposure: 1.5,
+    drawing: { ...layout.drawing, paper: "fade", first: "#000000", angle: 45, pattern: "dashdot" },
     effect: "ink,topography,technical,relief",
     profile: { taper: true, rake: true, taperStrength: 0.3, rakeStrength: 0.9 },
     grid: false,
@@ -655,6 +657,9 @@ test("scene keys share complete visual states and sample continuous and stepped 
   assert.deepEqual(cameraAt(shot.keys, 1).scene, b.scene);
   const mid = cameraAt(shot.keys, 0.5).scene;
   assert.equal(mid.exposure, 1);
+  assert.deepEqual(b.scene.drawing, scene.drawing);
+  assert.equal(mid.drawing.pattern, "shadow");
+  assert.equal(mid.drawing.angle, 9);
   assert.deepEqual(mid.layers[0], ["1/0", true, "metal", "#808080", 0.5, 0.5, 1.7]);
   assert.equal(mid.layers[1][1], true);
   assert.deepEqual(mid.grid, layout.grid);
@@ -817,4 +822,60 @@ test("the surface mask puts ink at the same world coordinates as the GPU texture
     studio: { ...preset, base: "#00cc88" },
   });
   assert.deepEqual(readSurfaces(undefined), {});
+});
+
+test("drafting marks vary with feature width and stay registered across tiled paper fades", async () => {
+  const { defaultDrawing, hatchPatterns, readDrawing } = await import("../apps/seamos/drawing.js");
+  const { drawShape, shapeReach } = await import("../apps/seamos/shape-effects.js");
+  const { styleFrame } = await import("../apps/seamos/postprocess.js");
+  const { imageTiles } = await import("../apps/seamos/image-export.js");
+  const w = 67,
+    h = 59;
+  function paint(drawing, tile = { x: 0, y: 0, width: w, height: h, fullWidth: w, fullHeight: h }) {
+    const { width, height } = tile;
+    const packed = new Uint8Array(width * height * 4),
+      heights = new Uint8Array(width * height);
+    for (let i = 0; i < heights.length; i++) {
+      const px = tile.x + (i % width),
+        py = tile.y + Math.floor(i / width);
+      if (((px > 5 && px < 10) || (px > 16 && px < 25) || (px > 29 && px < 63)) && py > 2 && py < 53) {
+        packed.set([85, 128, 160, 119], i * 4);
+        heights[i] = 85;
+      }
+    }
+    const base = drawShape(packed, width, height, "technical", tile, drawing);
+    return styleFrame(base, width, height, "technical", heights, tile, undefined, drawing);
+  }
+  assert.deepEqual(readDrawing({ angle: null, spacing: -1, paper: "bad", ink: 42, pattern: "__proto__" }), defaultDrawing);
+  const styles = new Set();
+  for (const pattern of Object.keys(hatchPatterns)) {
+    const drawing = { ...defaultDrawing, pattern, angle: 32, spacing: 6, paper: "radial", first: "#ff8800", second: "#12042d" };
+    const full = paint(drawing);
+    styles.add(Buffer.from(full).toString("base64"));
+    for (const tile of imageTiles(w, h, shapeReach + 1, 19)) {
+      const part = paint(drawing, tile);
+      for (let y = tile.top; y < tile.top + tile.h; y++) {
+        const i = 4 * ((y - tile.y) * tile.width + tile.left - tile.x),
+          j = 4 * (y * w + tile.left);
+        assert.deepEqual(part.subarray(i, i + 4 * tile.w), full.subarray(j, j + 4 * tile.w));
+      }
+    }
+  }
+  assert.equal(styles.size, Object.keys(hatchPatterns).length);
+  const heights = Uint8Array.of(0, 100, 0, 100),
+    raw = new Uint8ClampedArray(16).fill(255);
+  const paper = { ...defaultDrawing, paper: "fade", first: "#000000", second: "#ffffff" };
+  assert.deepEqual(
+    [...styleFrame(raw, 2, 2, "off", heights, null, undefined, paper)],
+    [64, 64, 64, 255, 255, 255, 255, 255, 191, 191, 191, 255, 255, 255, 255, 255]
+  );
+});
+
+test("4K 60 fps survives a movie settings round trip", async () => {
+  const { readShot } = await import("../apps/seamos/movie.js");
+  const { movieSize } = await import("../apps/seamos/export-frame.js");
+  const shot = readShot({ fps: 60, size: 2160, renderer: "trace", quality: "high" });
+  assert.equal(shot.fps, 60);
+  assert.deepEqual(movieSize(shot.size), [3840, 2160]);
+  assert.deepEqual(readShot(JSON.parse(JSON.stringify(shot))), shot);
 });

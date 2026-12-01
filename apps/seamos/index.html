@@ -91,6 +91,77 @@
         </div>
       </form>
     </dialog>
+    <section id="drawing-menu" popover="auto" role="dialog" aria-labelledby="drawing-title">
+      <div class="section-heading">
+        <h2 id="drawing-title">Drawing effects</h2>
+        <button class="button" popovertarget="drawing-menu" popovertargetaction="hide">Close</button>
+      </div>
+      <fieldset class="effect-group">
+        <legend>Surface drawing</legend>
+        <div class="effect-switches">
+          <label><input type="checkbox" id="effect-relief" /> Clay relief</label>
+          <label><input type="checkbox" id="effect-technical" /> Technical pen</label>
+          <label><input type="checkbox" id="effect-ink" /> Ink edges</label>
+        </div>
+        <div id="pen-controls" hidden>
+          <label for="pen-pattern" class="control-label">Hatching</label>
+          <div class="lab-picker">
+            <select id="pen-pattern"></select
+            ><button id="shuffle-pen" class="shuffle"><i data-icon="dice"></i>Shuffle pen</button>
+          </div>
+          <div class="range-row">
+            <label for="pen-angle">Line angle</label><output id="pen-angle-value" for="pen-angle"></output
+            ><input type="range" min="-90" max="90" step="1" id="pen-angle" />
+          </div>
+          <div class="range-row">
+            <label for="pen-spacing">Line spacing</label><output for="pen-spacing" id="pen-spacing-value"></output
+            ><input id="pen-spacing" type="range" min="3" max="24" step="1" />
+          </div>
+          <div class="range-row">
+            <label for="pen-weight">Stroke width</label><output for="pen-weight" id="pen-weight-value"></output
+            ><input id="pen-weight" type="range" min="0.5" max="3" step="0.25" />
+          </div>
+          <label class="color-line">Pen ink <input type="color" id="pen-ink" /></label>
+        </div>
+        <p class="mode-hint" id="effect-hint" hidden></p>
+      </fieldset>
+      <fieldset class="effect-group">
+        <legend><label for="effect-color">Color treatment</label></legend>
+        <select id="effect-color">
+          <option value="off">Original colors</option>
+          <option value="blueprint">Blueprint</option>
+          <option value="duotone">Copper duotone</option>
+          <option value="topography">Layer topography</option>
+        </select>
+        <div id="heatmap-controls" hidden>
+          <label class="control-label" for="heatmap">Height palette</label>
+          <div class="lab-picker">
+            <select id="heatmap"></select>
+            <button id="shuffle-heatmap" class="shuffle" title="Generate a new height palette"><i data-icon="dice"></i>Shuffle</button>
+          </div>
+          <div class="heatmap-scale">
+            <span>Low</span><canvas id="heatmap-key" width="255" height="1" aria-label="Height gradient from low to high"></canvas><span>High</span>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset class="effect-group" id="paper-controls">
+        <legend>Background</legend>
+        <label for="paper-mode" class="control-label">Paper</label>
+        <div class="lab-picker">
+          <select id="paper-mode">
+            <option value="default">Effect default</option>
+            <option value="solid">Solid color</option>
+            <option value="fade">Top to bottom fade</option>
+            <option value="radial">Radial fade</option>
+          </select>
+          <button class="shuffle" id="shuffle-paper"><i data-icon="dice"></i>Shuffle paper</button>
+        </div>
+        <div class="paper-colors">
+          <label class="color-line" id="paper-first" hidden><span>First color</span><input id="paper-a" type="color" /></label>
+          <label class="color-line" id="paper-second" hidden><span>Second color</span><input id="paper-b" type="color" /></label>
+        </div>
+      </fieldset>
+    </section>
     <dialog id="movie-options" aria-labelledby="movie-options-title">
       <div class="section-heading">
         <h2 id="movie-options-title">Export movie</h2>
@@ -107,14 +178,20 @@
             >Movie size<select id="shot-size">
               <option value="360">360p</option>
               <option value="720" selected>720p</option>
-              <option value="1080">1080p</option>
+              <option value="1080">Full HD · 1080p</option>
+              <option value="1440">QHD · 1440p</option>
+              <option value="2160">4K UHD · 2160p</option>
             </select></label
           >
           <label
             >Frame rate<select id="movie-fps">
               <option value="12">12 fps</option>
               <option value="24" selected>24 fps</option>
+              <option value="25">25 fps</option>
               <option value="30">30 fps</option>
+              <option value="48">48 fps</option>
+              <option value="50">50 fps</option>
+              <option value="60">60 fps</option>
             </select></label
           >
         </div>
@@ -163,9 +240,6 @@
               <div class="file-meta"><span id="file-type">GDSII demo</span><span id="filename">prism_core.gds</span></div>
             </div>
             <div class="viewport-actions">
-              <button id="gallery-toggle" class="shuffle" aria-expanded="true" aria-controls="preset-library">
-                <i data-icon="swatches"></i>Presets
-              </button>
               <div class="camera-select">
                 <i data-icon="cube"></i
                 ><select id="view" aria-label="Camera view">
@@ -251,16 +325,8 @@
           <div class="library-head">
             <h2 id="presets-title"><i data-icon="swatches"></i> Layer presets</h2>
             <div class="gallery-actions">
-              <button class="shuffle" id="gallery-dock">Move to inspector</button><button class="shuffle" id="gallery-close">Hide</button>
+              <button class="shuffle" id="gallery-dock">Move to Materials</button><button class="shuffle" id="gallery-close">Hide</button>
             </div>
-          </div>
-          <div class="shuffle-actions">
-            <button id="shuffle-palette" class="shuffle" disabled title="Randomize colors across all layers and keep their finishes">
-              <i data-icon="dice"></i>Shuffle palette
-            </button>
-            <button id="shuffle-finishes" class="shuffle" disabled title="Randomize colors and materials across all layers">
-              <i data-icon="dice"></i>Shuffle materials
-            </button>
           </div>
           <div class="presets" id="presets"></div>
         </section>
@@ -274,15 +340,33 @@
           </button>
         </div>
         <div class="tabs" role="tablist" aria-label="Inspector view">
-          <button id="material-tab" role="tab" aria-selected="true" aria-controls="material-panel">Material</button>
-          <button id="cells-tab" role="tab" aria-selected="false" aria-controls="cells-panel">Cells</button>
-          <button id="layers-tab" role="tab" aria-selected="false" aria-controls="layers-panel">Layers <span id="layer-count">–</span></button>
-          <button id="signals-tab" role="tab" aria-selected="false" aria-controls="signals-panel">Signals</button>
-          <button id="motion-tab" role="tab" aria-selected="false" aria-controls="motion-panel">Motion</button>
+          <button id="material-tab" role="tab" aria-selected="true" aria-controls="material-panel"><i data-icon="swatches"></i>Materials</button>
+          <button id="cells-tab" role="tab" aria-selected="false" aria-controls="cells-panel"><i data-icon="cube"></i>Cells</button>
+          <button id="layers-tab" role="tab" aria-selected="false" aria-controls="layers-panel"><i data-icon="layers"></i>Layers</button>
+          <button id="signals-tab" role="tab" aria-selected="false" aria-controls="signals-panel"><i data-icon="signal"></i>Signals</button>
+          <button id="motion-tab" role="tab" aria-selected="false" aria-controls="motion-panel"><i data-icon="film"></i>Motion</button>
         </div>
         <div id="material-panel" role="tabpanel" aria-labelledby="material-tab">
+          <details class="inspector-section fold" id="palette-settings" open>
+            <summary>All layers</summary>
+            <label class="control-label" for="material-preset">Material preset</label>
+            <div class="lab-picker">
+              <select id="material-preset" disabled></select>
+              <button id="gallery-toggle" class="shuffle" aria-expanded="true" aria-controls="preset-library">
+                <i data-icon="swatches"></i>Gallery
+              </button>
+            </div>
+            <div class="shuffle-actions">
+              <button id="shuffle-palette" class="shuffle" disabled title="Randomize colors across all layers and keep their finishes">
+                <i data-icon="dice"></i>Shuffle palette
+              </button>
+              <button id="shuffle-finishes" class="shuffle" disabled title="Randomize colors and materials across all layers">
+                <i data-icon="dice"></i>Shuffle materials
+              </button>
+            </div>
+          </details>
           <details class="inspector-section fold" id="material-settings" open>
-            <summary>Layer material</summary>
+            <summary>Selected layer</summary>
             <div class="variation">
               <label class="control-label" for="target">Target layer</label>
               <button id="shuffle-material" class="shuffle" disabled title="Randomize the selected layer’s color and surface properties">
@@ -319,13 +403,12 @@
         </div>
         <div id="layers-panel" role="tabpanel" aria-labelledby="layers-tab" hidden>
           <details class="inspector-section fold" id="stack-settings" open>
-            <summary>Layer stack</summary>
+            <summary>Layer stack <span id="layer-count"></span></summary>
             <div class="range-row" id="layer-wheel" title="Scroll to peel or restore one layer. Ctrl + wheel also works over the chip.">
               <label for="layer-depth">Visible layers</label><output id="layer-depth-value" for="layer-depth"></output>
               <input type="range" id="layer-depth" min="0" max="0" value="0" step="1" disabled />
             </div>
             <p class="mode-hint">Scroll here or Ctrl + wheel over the chip to peel and restore layers.</p>
-            <button id="stack-materials" class="shuffle" disabled><i data-icon="dice"></i>Shuffle materials</button>
             <div id="layer-list"></div>
             <p class="mode-hint">
               Heights are illustrative. Recognized SKY130 masks follow process order. Boundary and annotation layers can be shown individually.
@@ -615,6 +698,11 @@
             ><input type="range" id="sky-speed" min="0" max="60" step="0.5" value="3" />
           </div>
         </details>
+        <div class="inspector-section drawing-launch">
+          <button id="open-drawing" class="button" popovertarget="drawing-menu" aria-haspopup="dialog">
+            <i data-icon="sliders"></i>Drawing effects</button
+          ><span class="mode-hint" id="drawing-summary"></span>
+        </div>
         <details class="inspector-section fold advanced-only" id="scene-settings" open>
           <summary>Scene settings</summary>
           <div class="variation lighting-toggle">
@@ -654,33 +742,7 @@
               <input id="rake-strength" type="range" min="0" max="100" value="75" />
             </div>
           </fieldset>
-          <fieldset class="effect-group">
-            <legend>View effects</legend>
-            <div class="effect-switches">
-              <label><input type="checkbox" id="effect-relief" /> Clay relief</label>
-              <label><input type="checkbox" id="effect-technical" /> Technical pen</label>
-              <label><input type="checkbox" id="effect-ink" /> Ink edges</label>
-            </div>
-            <label class="control-label" for="effect-color">Color treatment</label>
-            <select id="effect-color">
-              <option value="off">Original colors</option>
-              <option value="blueprint">Blueprint</option>
-              <option value="duotone">Copper duotone</option>
-              <option value="topography">Layer topography</option>
-            </select>
-            <div id="heatmap-controls" hidden>
-              <label class="control-label" for="heatmap">Height palette</label>
-              <div class="lab-picker">
-                <select id="heatmap"></select>
-                <button id="shuffle-heatmap" class="shuffle" title="Generate a new height palette"><i data-icon="dice"></i>Shuffle</button>
-              </div>
-              <div class="heatmap-scale">
-                <span>Low</span><canvas id="heatmap-key" width="255" height="1" aria-label="Height gradient from low to high"></canvas
-                ><span>High</span>
-              </div>
-            </div>
-            <p class="mode-hint" id="effect-hint" hidden></p>
-          </fieldset>
+
           <div class="variation lighting-toggle">
             <label><input id="film-enabled" type="checkbox" /> Iridescent metal</label>
           </div>

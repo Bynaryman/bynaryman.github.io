@@ -272,8 +272,8 @@ function present() {
   clearTimeout(displayTimer);
   if (!frame) return;
   const { revision, width, height, sample, samples } = frame;
-  const base = frame.shape ? drawShape(frame.shape, width, height, display.effect, frame.tile) : displayMaterial();
-  const pixels = styleFrame(base, width, height, display.effect, frame.heights, frame.tile, display.heatmap);
+  const base = frame.shape ? drawShape(frame.shape, width, height, display.effect, frame.tile, display.drawing) : displayMaterial();
+  const pixels = styleFrame(base, width, height, display.effect, frame.heights, frame.tile, display.heatmap, display.drawing);
   if (!frame.tile && sample === samples && cacheRevision !== undefined) completed.set(!!frame.shape, frame);
   postMessage({ revision, width, height, pixels, heights: frame.heights, sample, samples, displayRevision: display.displayRevision }, [
     pixels.buffer,

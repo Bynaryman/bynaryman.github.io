@@ -1,3 +1,4 @@
+import { readDrawing, defaultDrawing } from "./drawing.js";
 import { readProfile, defaultProfile } from "./extrusion-profile.js";
 import { readHeatmap } from "./heatmap.js";
 import { readSurfaces, defaultSurface, surfaceDefinition } from "./ground-surfaces.js";
@@ -65,6 +66,7 @@ export function readAppearance(value, base) {
     effect: readEffect(value.effect, base.effect),
     profile: readProfile(value.profile),
     heatmap: readHeatmap(value.heatmap),
+    drawing: readDrawing(value.drawing),
     grid: readGrid(value.grid, base.grid),
     surfaces: readSurfaces(value.surfaces),
     cut: {
@@ -141,6 +143,11 @@ export function appearanceBetween(a, b, f, seconds = 0) {
     const key = kind + "Strength";
     if (pa[kind] && pb[kind]) profile[key] = mix(pa[key], pb[key], f);
   }
+  const da = a.drawing ?? defaultDrawing,
+    db = b.drawing ?? defaultDrawing;
+  const drawing = { ...da };
+  for (const key of ["angle", "weight", "spacing"]) drawing[key] = mix(da[key], db[key], f);
+  for (const key of ["ink", "first", "second"]) drawing[key] = color(da[key], db[key], f);
   const scanDelta = b.scan.phase - a.scan.phase;
   let phase = mix(a.scan.phase, b.scan.phase, f);
   if (a.scan.enabled && seconds > 0 && (a.scan.speed || b.scan.speed)) {
@@ -151,6 +158,7 @@ export function appearanceBetween(a, b, f, seconds = 0) {
   }
   return {
     ...a,
+    drawing,
     profile,
     surfaces,
     palette,
