@@ -4,7 +4,7 @@ import { sunDirection } from "./bryce.js";
 import { curveProgress, validCurve, speedCurveEditor } from "./speed-curve.js";
 import { movieSize } from "./export-frame.js";
 import { traceMovieFrame } from "./image-export.js";
-import { movieEncoder } from "./movie-export.js";
+import { movieEncoder, movieBitrate } from "./movie-export.js";
 import { Vector3 } from "./lib/graphics.js";
 import { scanPhase } from "./surface-effects.js";
 
@@ -83,8 +83,8 @@ export function readShot(value = {}, sceneSpacing, appearance) {
           : 3,
     keys,
     duration: Number.isFinite(value?.duration) && value.duration >= 0.5 && value.duration <= 60 ? Math.round(value.duration * 2) / 2 : 6,
-    size: [360, 720, 1080].includes(value?.size) ? value.size : 720,
-    fps: [12, 24, 30].includes(value?.fps) ? value.fps : 24,
+    size: [360, 720, 1080, 1440, 2160].includes(value?.size) ? value.size : 720,
+    fps: [12, 24, 25, 30, 48, 50, 60].includes(value?.fps) ? value.fps : 24,
     quality: ["compact", "balanced", "high"].includes(value?.quality) ? value.quality : "balanced",
     renderer: ["preview", "trace"].includes(value?.renderer) ? value.renderer : null,
     samples: [1, 4, 16, 64, 256].includes(value?.samples) ? value.samples : 4,
@@ -267,9 +267,15 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
     const shapes = styles.filter(shapeEffect).length;
     const geometryOnly = shapes === styles.length;
     $("movie-trace-options").hidden = !trace || geometryOnly;
-    const frames = Number($("shot-duration").value) * Number($("movie-fps").value);
-    const sampling = geometryOnly ? "one geometry pass per frame" : (shapes ? "up to " : "") + $("movie-samples").value + " samples/pixel";
-    $("movie-estimate").textContent = frames + " frames" + (trace ? " · " + sampling : "");
+    const fps = Number($("movie-fps").value),
+      [w, h] = movieSize(Number($("shot-size").value));
+    const frames = Math.round(Number($("shot-duration").value) * fps);
+    const mbps = movieBitrate(w, h, fps, $("movie-quality").value) / 1e6;
+    const sampling = geometryOnly
+      ? "one geometry pass per frame"
+      : (shapes ? "up to " : "") + $("movie-samples").value + " " + ($("movie-samples").value === "1" ? "sample" : "samples") + "/pixel";
+    $("movie-estimate").textContent =
+      w + " × " + h + " · " + frames + " frames · " + mbps.toFixed(1) + " Mbps target" + (trace ? " · " + sampling : "");
   }
   function stop() {
     job?.abort();
@@ -316,7 +322,12 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext("2d", { alpha: false });
-      if (!trace) r.setDrawingBufferSize(w, h, 1);
+      if (!trace) {
+        r.setDrawingBufferSize(w, h, 1);
+        const gl = r.getContext();
+        if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h || gl.isContextLost())
+          throw new Error("The GPU could not allocate this movie size.");
+      }
       vp.camera.aspect = w / h;
       vp.camera.updateProjectionMatrix();
       if (effects.has("slice") && !cut.enabled) {
@@ -388,7 +399,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
           worker = vp.geometryWorker();
           sentColors = vp.vertexColors;
         }
-        const count = shot.duration * shot.fps;
+        const count = Math.round(shot.duration * shot.fps);
         for (let i = 0; i < count; i++) {
           signal.throwIfAborted();
           const motion = pose(i / (count - 1), i / count, i / shot.fps);
@@ -550,7 +561,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
     rendererChoice = $("movie-renderer").value;
     exportFields();
   };
-  $("movie-fps").onchange = $("movie-samples").onchange = exportFields;
+  for (const id of ["movie-fps", "movie-samples", "shot-size", "movie-quality"]) $(id).addEventListener("change", exportFields);
   $("movie-options-close").onclick = () => options.close();
   $("movie-export-form").onsubmit = (e) => {
     e.preventDefault();

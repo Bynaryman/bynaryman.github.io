@@ -283,7 +283,7 @@ h1 {
   white-space: nowrap;
 }
 #file-type,
-.tabs span {
+#layer-count {
   display: inline-block;
   border: 1px solid var(--line);
   padding: 2px 5px;
@@ -466,7 +466,7 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px 12px 0;
+  padding: 8px 0 0;
 }
 .small,
 .mode-hint {
@@ -538,7 +538,7 @@ select {
 }
 .tabs {
   display: grid;
-  grid-template-columns: 1.12fr 0.8fr 1fr 1fr 1fr;
+  grid-template-columns: minmax(max-content, 1.2fr) repeat(4, minmax(0, 1fr));
   gap: 3px;
   margin: 13px 8px 0;
 }
@@ -554,14 +554,16 @@ select {
   padding: 6px 3px;
   font: 0.79rem var(--mono);
 }
-.tabs span {
-  padding: 0 4px;
-}
+
 .tabs button {
   min-width: 0;
-  gap: 2px;
-  padding: 6px 1px;
-  font-size: 0.73rem;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 0;
+  font:
+    600 0.72rem/1.1 Sora,
+    sans-serif;
+  white-space: nowrap;
 }
 .inspector-section {
   padding: 15px;
@@ -1021,9 +1023,7 @@ select {
   font: 0.74rem var(--mono);
   color: var(--muted);
 }
-#stack-materials {
-  margin-block: 9px;
-}
+
 #movie-options,
 #share-dialog,
 #movie-dialog,
@@ -1370,14 +1370,14 @@ html:not([data-inspector="advanced"]) .advanced-only {
   align-items: center;
   gap: 6px;
 }
-.inspector > .library {
+#material-panel > .library {
   border: 0;
   border-bottom: 1px solid var(--line);
 }
-.inspector > .library .presets {
+#material-panel > .library .presets {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.inspector > .library .preset img {
+#material-panel > .library .preset img {
   height: 58px;
   object-fit: cover;
 }
@@ -1589,4 +1589,69 @@ html:not([data-inspector="advanced"]) .advanced-only {
 }
 #scene.picking-wire {
   cursor: crosshair;
+}
+
+.tabs button i,
+.tabs button svg {
+  width: 16px;
+  height: 16px;
+}
+.inspector {
+  container-type: inline-size;
+}
+@container (max-width: 290px) {
+  .tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .tabs button {
+    grid-column: span 2;
+    min-height: 32px;
+  }
+  .tabs button i {
+    display: none;
+  }
+  .tabs button:nth-last-child(-n + 2) {
+    grid-column: span 3;
+  }
+}
+.drawing-launch,
+.paper-colors {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+#drawing-menu {
+  position: fixed;
+  inset: 5rem 1rem auto auto;
+  margin: 0;
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 6rem);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px var(--shadow);
+}
+#drawing-menu h2 {
+  font: normal 1.85rem var(--display);
+}
+#drawing-menu .effect-group:last-child {
+  margin-bottom: 0;
+}
+#drawing-menu .lab-picker select,
+#palette-settings .lab-picker select {
+  flex: 1;
+  width: auto;
+}
+#drawing-menu .color-line {
+  gap: 8px;
+}
+@media (max-width: 680px) {
+  #drawing-menu {
+    inset: auto 0.5rem 0.5rem;
+    width: auto;
+    max-height: 65dvh;
+  }
 }

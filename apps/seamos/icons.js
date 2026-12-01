@@ -1,6 +1,9 @@
 const paths = {
   "chevron-up": '<path d="m6 15 6-6 6 6"/>',
   link: '<path d="m10 14 4-4m-6 2-2 2a3.5 3.5 0 0 0 5 5l3-3m-4-8 3-3a3.5 3.5 0 0 1 5 5l-2 2"/>',
+  layers: '<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  signal: '<path d="M2 16h5V7h5v9h5V7h5"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16m10-16v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/>',
   dice: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="3.3"/>',
   theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>',
   loupe: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6" stroke-width="2.5"/>',

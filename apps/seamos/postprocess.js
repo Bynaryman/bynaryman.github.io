@@ -1,3 +1,4 @@
+import { defaultDrawing, rgbBytes } from "./drawing.js";
 import { effectSettings } from "./view-effects.js";
 import { defaultHeatmap, heatmapBytes } from "./heatmap.js";
 // A small bilateral filter in display space. Color distance suppresses mixing
@@ -35,16 +36,33 @@ export function denoiseFrame(raw, width, height) {
 
 const copperShadows = [19, 25, 61],
   copperLights = [255, 189, 117];
-export function styleFrame(raw, width, height, effect, heights, tile, heatmap = defaultHeatmap) {
+export function styleFrame(raw, width, height, effect, heights, tile, heatmap = defaultHeatmap, drawing = defaultDrawing) {
   const { color, relief, technical, ink } = effectSettings(effect);
-  if (color === "off" && !ink) return raw;
+  const customPaper = drawing.paper !== "default" && !!heights;
+  if (color === "off" && !ink && !customPaper) return raw;
   const ramp = color === "topography" ? heatmapBytes(heatmap) : null;
+  const first = rgbBytes(drawing.first),
+    second = rgbBytes(drawing.second);
+  const fullW = tile?.fullWidth ?? width,
+    fullH = tile?.fullHeight ?? height;
   const shaped = relief || technical;
   const out = new Uint8ClampedArray(raw.length);
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       const p = y * width + x,
         i = p * 4;
+      if (customPaper && !heights[p]) {
+        const v = (y + (tile?.y ?? 0) + 0.5) / fullH;
+        let t = 0;
+        if (drawing.paper === "fade") t = v;
+        if (drawing.paper === "radial") {
+          const u = (x + (tile?.x ?? 0) + 0.5) / fullW;
+          t = Math.min(1, (2 * Math.hypot((u - 0.5) * fullW, (v - 0.5) * fullH)) / Math.min(fullW, fullH));
+        }
+        for (let k = 0; k < 3; k++) out[i + k] = first[k] + t * (second[k] - first[k]);
+        out[i + 3] = raw[i + 3];
+        continue;
+      }
       const l = x ? p - 1 : p,
         r = x + 1 < width ? p + 1 : p,
         u = y ? p - width : p,

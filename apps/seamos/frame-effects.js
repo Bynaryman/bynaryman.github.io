@@ -1,3 +1,4 @@
+import { defaultDrawing, hatchPatterns, paperModes } from "./drawing.js";
 import { defaultHeatmap, heatmapBytes } from "./heatmap.js";
 import { shapeGLSL } from "./shape-effects.js";
 import { colorEffects, effectSettings } from "./view-effects.js";
@@ -51,7 +52,16 @@ export class PreviewEffect {
     this.scene = new Scene();
     const vertexShader = "varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}";
     this.shapeMaterial = new ShaderMaterial({
-      uniforms: { heights: { value: this.heightTarget.texture }, relief: { value: false }, technical: { value: false } },
+      uniforms: {
+        heights: { value: this.heightTarget.texture },
+        relief: { value: false },
+        technical: { value: false },
+        penMode: { value: 0 },
+        penDirection: { value: new Vector2() },
+        penSpacing: { value: 4 },
+        penWeight: { value: 1 },
+        penInk: { value: new Color() },
+      },
       vertexShader,
       fragmentShader: `
         uniform sampler2D heights; uniform bool relief,technical;
@@ -69,6 +79,9 @@ export class PreviewEffect {
         ink: { value: false },
         shaped: { value: false },
         ramp: { value: null },
+        paperMode: { value: 0 },
+        paperFirst: { value: new Color() },
+        paperSecond: { value: new Color() },
         heights: { value: this.heightTarget.texture },
         scanning: { value: false },
         center: { value: 0 },
@@ -78,11 +91,19 @@ export class PreviewEffect {
       vertexShader,
       fragmentShader: `
         varying vec2 coord; uniform sampler2D frame; uniform vec2 stepUV; uniform int style; uniform bool scanning,ink,shaped;
+        uniform int paperMode; uniform vec3 paperFirst,paperSecond;
         uniform sampler2D heights,ramp; uniform float center; uniform vec3 band,trail;
         const int BLUEPRINT=${colorEffects.indexOf("blueprint")}, TOPOGRAPHY=${colorEffects.indexOf("topography")}, DUOTONE=${colorEffects.indexOf(
           "duotone"
         )};
         void main(){
+          if(paperMode>0 && texelFetch(heights,ivec2(gl_FragCoord.xy),0).r==0.){
+            float t=0.;
+            if(paperMode==${paperModes.indexOf("fade")})t=1.-coord.y;
+            if(paperMode==${paperModes.indexOf("radial")})t=min(1.,2.*length((coord-.5)/stepUV)*max(stepUV.x,stepUV.y));
+            gl_FragColor=vec4(mix(paperFirst,paperSecond,t),1.);
+            return;
+          }
           vec3 c=texture2D(frame,coord).rgb;
           float edge=0.;
           if(ink || style==BLUEPRINT){
@@ -174,17 +195,25 @@ export class PreviewEffect {
       world.overrideMaterial = override;
     }
   }
-  draw(renderer, camera, effect, scan, phase, heatmap = defaultHeatmap) {
+  draw(renderer, camera, effect, scan, phase, heatmap = defaultHeatmap, drawing = defaultDrawing) {
     const u = this.material.uniforms;
     const { color, relief, technical, ink } = effectSettings(effect);
     const shaped = relief || technical;
     if (shaped) {
       this.shapeTarget ??= new WebGLRenderTarget(1, 1, { depthBuffer: false });
       const shading = this.shapeMaterial.uniforms;
-      if (this.shapeDirty || shading.relief.value !== relief || shading.technical.value !== technical) {
+      const penChanged = technical && ["pattern", "angle", "spacing", "weight", "ink"].some((k) => this.lastPen?.[k] !== drawing[k]);
+      if (this.shapeDirty || penChanged || shading.relief.value !== relief || shading.technical.value !== technical) {
         this.shapeTarget.setSize(this.heightTarget.width, this.heightTarget.height);
         shading.relief.value = relief;
         shading.technical.value = technical;
+        this.lastPen = drawing;
+        shading.penMode.value = Object.keys(hatchPatterns).indexOf(drawing.pattern);
+        const angle = (drawing.angle * Math.PI) / 180;
+        shading.penDirection.value.set(Math.cos(angle), Math.sin(angle));
+        shading.penSpacing.value = drawing.spacing;
+        shading.penWeight.value = drawing.weight;
+        shading.penInk.value.set(drawing.ink).convertLinearToSRGB();
         const destination = renderer.getRenderTarget();
         try {
           this.quad.material = this.shapeMaterial;
@@ -211,6 +240,9 @@ export class PreviewEffect {
       u.ramp.value = texture;
       this.heatmap = heatmap;
     }
+    u.paperMode.value = paperModes.indexOf(drawing.paper);
+    u.paperFirst.value.set(drawing.first).convertLinearToSRGB();
+    u.paperSecond.value.set(drawing.second).convertLinearToSRGB();
     u.style.value = colorEffects.indexOf(color);
     u.scanning.value = scan.enabled;
     u.center.value = phase * 1.32 - 0.09;
