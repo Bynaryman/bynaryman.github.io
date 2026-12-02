@@ -1,4 +1,6 @@
-import { defaultDrawing, hatchPatterns, rgbBytes } from "./drawing.js";
+import { hatchPatterns, hatchMark, penTable } from "./pen-hatches.js";
+import { hatchScale } from "./hatch-surface.js";
+import { defaultDrawing, rgbBytes } from "./drawing.js";
 import { effectSettings } from "./view-effects.js";
 
 // Each visible chip surface supplies stack height, camera-facing normal XY and
@@ -13,27 +15,17 @@ const palettes = {
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const mix = (a, b, t) => a + (b - a) * t;
 
-// Coordinates are in full-image pixels, with the origin at top left in both renderers.
-const mod = (x, period) => x - period * Math.floor(x / period);
-const stripe = (x, period, weight) => clamp(0.5 + weight / 2 - Math.abs(mod(x + period / 2, period) - period / 2));
-function hatchMark(pattern, across, along, spacing, weight) {
-  const stroke = stripe(across, spacing, weight);
-  if (pattern === "cross") return Math.max(stroke, stripe(along, spacing, weight));
-  if (pattern === "dots") return stroke * stripe(along, Math.max(3, spacing * 0.6), weight);
-  const dash = mod(along, 2 * spacing);
-  if (pattern === "dashes") return stroke * clamp(spacing + 0.5 - dash);
-  if (pattern === "dashdot") return stroke * Math.max(clamp(spacing * 0.85 + 0.5 - dash), clamp(0.5 + weight / 2 - Math.abs(dash - 1.45 * spacing)));
-  return stroke;
-}
+const surfaceIndex = (s, i) => (s[i + 2] & 3) * 3 + (s[i + 3] & 3);
+const surfaceU = (s, i) => ((s[i] << 6) + (s[i + 2] >> 2) - 8192) * (hatchScale / 1024);
+const surfaceV = (s, i) => ((s[i + 1] << 6) + (s[i + 3] >> 2) - 8192) * (hatchScale / 1024);
 // Input is top-down RGBA, with normal Y pointing up in camera space.
-export function drawShape(packed, width, height, style, tile, drawing = defaultDrawing) {
+export function drawShape(packed, width, height, style, tile, drawing = defaultDrawing, surfaces) {
   const output = new Uint8ClampedArray(packed.length);
   const { relief, technical } = effectSettings(style);
   const paper = relief ? palettes.clayPaper : palettes.drawingPaper;
   const ink = rgbBytes(drawing.ink);
-  const angle = (drawing.angle * Math.PI) / 180,
-    cs = Math.cos(angle),
-    sn = Math.sin(angle);
+  const grouped = surfaces && drawing.mapping !== "uniform";
+  const table = penTable(grouped ? drawing : { ...drawing, mapping: "uniform" });
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       const i = 4 * (y * width + x);
@@ -42,11 +34,13 @@ export function drawShape(packed, width, height, style, tile, drawing = defaultD
       const nx = (packed[i + 1] * 2) / 255 - 1,
         ny = (packed[i + 2] * 2) / 255 - 1;
       const offset = (dx, dy) => 4 * (Math.min(height - 1, Math.max(0, y + dy)) * width + Math.min(width - 1, Math.max(0, x + dx)));
-      let edge = 0,
+      let silhouette = false,
+        edge = 0,
         cavity = 0;
       for (const [dx, dy] of neighbors) {
         const j = offset(dx, dy);
         if (!packed[j]) {
+          silhouette = true;
           edge = 1;
           continue;
         }
@@ -62,7 +56,9 @@ export function drawShape(packed, width, height, style, tile, drawing = defaultD
       const lit = clamp(0.47 - 0.36 * nx + 0.48 * ny + 0.31 * nz);
       let pen = 0;
       if (technical && heightByte) {
-        let pattern = drawing.pattern;
+        const id = grouped ? surfaceIndex(surfaces, i) : 0;
+        const rule = table[id];
+        let pattern = rule.pattern;
         if (pattern === "adaptive") {
           const sameFace = (j) =>
             packed[j] !== 0 &&
@@ -73,11 +69,38 @@ export function drawShape(packed, width, height, style, tile, drawing = defaultD
           const narrow = (r) => (!sameFace(offset(-r, 0)) && !sameFace(offset(r, 0))) || (!sameFace(offset(0, -r)) && !sameFace(offset(0, r)));
           pattern = narrow(3) ? "dots" : narrow(8) ? "dashes" : "lines";
         }
-        const px = x + (tile?.x ?? 0),
-          py = y + (tile?.y ?? 0);
-        const hatch = hatchMark(pattern, py * cs - px * sn, px * cs + py * sn, drawing.spacing, drawing.weight);
+        const px = grouped ? surfaceU(surfaces, i) : x + (tile?.x ?? 0),
+          py = grouped ? surfaceV(surfaces, i) : y + (tile?.y ?? 0);
+        const across = py * rule.cos - px * rule.sin,
+          along = px * rule.cos + py * rule.sin;
+        let hatch = hatchMark(pattern, across, along, drawing.spacing, drawing.weight);
+        if (grouped) {
+          // Blend unresolved lines into their mean tone at grazing angles.
+          let footprint = 0;
+          for (const [dx, dy] of neighbors) {
+            const j = offset(dx, dy);
+            if (!packed[j] || surfaceIndex(surfaces, j) !== id) continue;
+            const du = surfaceU(surfaces, j) - px,
+              dv = surfaceV(surfaces, j) - py;
+            footprint = Math.max(footprint, Math.abs(dv * rule.cos - du * rule.sin));
+            if (pattern !== "lines" && pattern !== "shadow") footprint = Math.max(footprint, Math.abs(du * rule.cos + dv * rule.sin));
+          }
+          const duty = drawing.weight / drawing.spacing;
+          const mean =
+            pattern === "cross"
+              ? duty * (2 - duty)
+              : pattern === "dots"
+                ? (duty * drawing.weight) / Math.max(3, 0.6 * drawing.spacing)
+                : pattern === "dashes" || pattern === "dashdot"
+                  ? duty * 0.5
+                  : duty;
+          hatch = mix(hatch, mean, clamp((2 * footprint) / drawing.spacing - 0.5));
+        }
         const strength = pattern === "shadow" ? 0.2 * clamp((0.74 - lit) * 3) : 0.58 + 0.24 * (1 - lit);
-        pen = clamp(0.88 * edge + 0.15 * (1 - lit) + hatch * strength + 0.12 * cavity);
+        // Dense wiring can put a crease on almost every pixel. Keep its silhouette
+        // stronger than interior creases so the material hatches are still visible.
+        const contour = grouped ? (silhouette ? 0.78 : 0.42) : 0.88;
+        pen = clamp(contour * edge + 0.15 * (1 - lit) + hatch * strength + 0.12 * cavity);
       }
       for (let k = 0; k < 3; k++) {
         const base = relief ? mix(palettes.clayShadow[k], palettes.clayLight[k], lit) * (1 - 0.33 * cavity - 0.075 * edge) : paper[k];
@@ -101,8 +124,15 @@ const recessSamples = [
 ];
 const glColor = (rgb) => "vec3(" + rgb.map((v) => v.toFixed(1)).join(",") + ")";
 export const shapeGLSL = `
-uniform int penMode;
-uniform vec2 penDirection;
+uniform sampler2D surfaces;
+uniform vec3 hatchStyles[12];
+uniform bool grouped;
+ivec4 surfaceAt(ivec2 p){
+  return ivec4(round(texelFetch(surfaces,clamp(p,ivec2(0),textureSize(surfaces,0)-ivec2(1)),0)*255.));
+}
+int surfaceIndex(ivec4 s){return (s.b&3)*3+(s.a&3);}
+vec2 surfaceUV(ivec4 s){return (vec2((s.rg<<6)+(s.ba>>2))-8192.)*(${hatchScale.toFixed(1)}/1024.);}
+
 uniform float penSpacing, penWeight;
 uniform vec3 penInk;
 ${Object.keys(hatchPatterns)
@@ -111,8 +141,7 @@ ${Object.keys(hatchPatterns)
 float stripe(float x,float period){
   return clamp(.5+penWeight*.5-abs(mod(x+period*.5,period)-period*.5),0.,1.);
 }
-float hatchMark(int mode,vec2 p){
-  float across=dot(p,vec2(-penDirection.y,penDirection.x)), along=dot(p,penDirection);
+float hatchMark(int mode,float across,float along){
   float stroke=stripe(across,penSpacing);
   if(mode==PEN_CROSS)return max(stroke,stripe(along,penSpacing));
   if(mode==PEN_DOTS)return stroke*stripe(along,max(3.,penSpacing*.6));
@@ -133,11 +162,12 @@ bool narrow(ivec2 p,vec4 c,int r){
 }
 vec3 shapeColor(ivec2 p,bool relief,bool technical) {
   vec4 c=shapeAt(p);
-  float edge=0.,cavity=0.;
+  float edge=0.,cavity=0.;bool silhouette=false;
   const ivec2 nearby[4]=ivec2[4](${neighbors.map(([x, y]) => "ivec2(" + x + "," + -y + ")").join(",")});
   const ivec2 recess[4]=ivec2[4](${recessSamples.map(([x, y]) => "ivec2(" + x + "," + -y + ")").join(",")});
   for(int n=0;n<4;n++){
     vec4 v=shapeAt(p+nearby[n]);
+    silhouette=silhouette || v.r==0.;
     float change=max(length(v.gb-c.gb)*(255./105.),abs(v.r-c.r)*(255./45.));
     edge=max(edge,v.r==0.?1.:clamp(max(change,(abs(v.a-c.a)-.009)*25.),0.,1.));
     v=shapeAt(p+recess[n]);
@@ -151,10 +181,29 @@ vec3 shapeColor(ivec2 p,bool relief,bool technical) {
   vec3 base=relief?mix(${glColor(palettes.clayShadow)},${glColor(palettes.clayLight)},lit)*(1.-.33*cavity-.075*edge):paper;
   if(!technical)return base/255.;
   int y=textureSize(heights,0).y-1-p.y;
-  int mode=penMode;
+  ivec4 surface=surfaceAt(p);
+  int id=grouped?surfaceIndex(surface):0;
+  vec3 rule=hatchStyles[id];
+  int mode=int(rule.x);
   if(mode==PEN_ADAPTIVE)mode=narrow(p,c,3)?PEN_DOTS:narrow(p,c,8)?PEN_DASHES:PEN_LINES;
-  float hatch=hatchMark(mode,vec2(p.x,y));
+  vec2 pos=grouped?surfaceUV(surface):vec2(p.x,y),direction=rule.yz,perp=vec2(-direction.y,direction.x);
+  float hatch=hatchMark(mode,dot(pos,perp),dot(pos,direction));
+  if(grouped){
+    float footprint=0.;
+    for(int k=0;k<4;k++){
+      ivec2 q=p+nearby[k];ivec4 neighbor=surfaceAt(q);
+      if(shapeAt(q).r==0. || surfaceIndex(neighbor)!=id)continue;
+      vec2 delta=surfaceUV(neighbor)-pos;
+      footprint=max(footprint,abs(dot(delta,perp)));
+      if(mode!=PEN_LINES && mode!=PEN_SHADOW)footprint=max(footprint,abs(dot(delta,direction)));
+    }
+    float duty=penWeight/penSpacing;
+    float mean=mode==PEN_CROSS?duty*(2.-duty):mode==PEN_DOTS?duty*penWeight/max(3.,.6*penSpacing):
+      mode==PEN_DASHES || mode==PEN_DASHDOT?duty*.5:duty;
+    hatch=mix(hatch,mean,clamp(2.*footprint/penSpacing-.5,0.,1.));
+  }
   float strength=mode==PEN_SHADOW?.2*clamp((.74-lit)*3.,0.,1.):.58+.24*(1.-lit);
-  float pen=clamp(.88*edge+.15*(1.-lit)+hatch*strength+.12*cavity,0.,1.);
+  float contour=grouped?(silhouette?.78:.42):.88;
+  float pen=clamp(contour*edge+.15*(1.-lit)+hatch*strength+.12*cavity,0.,1.);
   return mix(base/255.,penInk,pen);
 }`;

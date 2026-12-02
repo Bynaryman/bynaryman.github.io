@@ -1,3 +1,4 @@
+import { penGroups } from "./pen-hatches.js";
 import { readDrawing, defaultDrawing } from "./drawing.js";
 import { readProfile, defaultProfile } from "./extrusion-profile.js";
 import { readHeatmap } from "./heatmap.js";
@@ -66,7 +67,7 @@ export function readAppearance(value, base) {
     effect: readEffect(value.effect, base.effect),
     profile: readProfile(value.profile),
     heatmap: readHeatmap(value.heatmap),
-    drawing: readDrawing(value.drawing),
+    drawing: readDrawing(value.drawing ?? { mapping: "uniform" }),
     grid: readGrid(value.grid, base.grid),
     surfaces: readSurfaces(value.surfaces),
     cut: {
@@ -146,6 +147,14 @@ export function appearanceBetween(a, b, f, seconds = 0) {
   const da = a.drawing ?? defaultDrawing,
     db = b.drawing ?? defaultDrawing;
   const drawing = { ...da };
+  if (da.mapping === db.mapping && da.rules !== db.rules && (Object.keys(da.rules).length || Object.keys(db.rules).length)) {
+    drawing.rules = { ...da.rules };
+    for (const g of penGroups(da.mapping)) {
+      const from = da.rules[g.key] ?? g,
+        to = db.rules[g.key] ?? g;
+      if (from.angle !== to.angle) drawing.rules[g.key] = { pattern: from.pattern, angle: mix(from.angle, to.angle, f) };
+    }
+  }
   for (const key of ["angle", "weight", "spacing"]) drawing[key] = mix(da[key], db[key], f);
   for (const key of ["ink", "first", "second"]) drawing[key] = color(da[key], db[key], f);
   const scanDelta = b.scan.phase - a.scan.phase;

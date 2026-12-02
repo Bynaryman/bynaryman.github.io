@@ -628,7 +628,14 @@ test("scene keys share complete visual states and sample continuous and stepped 
     preset: "ultraviolet",
     environment: "ocean",
     exposure: 1.5,
-    drawing: { ...layout.drawing, paper: "fade", first: "#000000", angle: 45, pattern: "dashdot" },
+    drawing: {
+      ...layout.drawing,
+      paper: "fade",
+      first: "#000000",
+      angle: 45,
+      pattern: "dashdot",
+      rules: { metal0: { angle: 70, pattern: "cross" } },
+    },
     effect: "ink,topography,technical,relief",
     profile: { taper: true, rake: true, taperStrength: 0.3, rakeStrength: 0.9 },
     grid: false,
@@ -660,6 +667,7 @@ test("scene keys share complete visual states and sample continuous and stepped 
   assert.deepEqual(b.scene.drawing, scene.drawing);
   assert.equal(mid.drawing.pattern, "shadow");
   assert.equal(mid.drawing.angle, 9);
+  assert.deepEqual(mid.drawing.rules.metal0, { angle: 20, pattern: "lines" });
   assert.deepEqual(mid.layers[0], ["1/0", true, "metal", "#808080", 0.5, 0.5, 1.7]);
   assert.equal(mid.layers[1][1], true);
   assert.deepEqual(mid.grid, layout.grid);
@@ -878,4 +886,55 @@ test("4K 60 fps survives a movie settings round trip", async () => {
   assert.equal(shot.fps, 60);
   assert.deepEqual(movieSize(shot.size), [3840, 2160]);
   assert.deepEqual(readShot(JSON.parse(JSON.stringify(shot))), shot);
+});
+
+test("hatch assignments survive a shared view and select the hit finish and chip-local face", async () => {
+  const { defaultDrawing, readDrawing } = await import("../apps/seamos/drawing.js");
+  const { penTable, penGroups, shuffleHatches } = await import("../apps/seamos/pen-hatches.js");
+  const { writeHatchSurface } = await import("../apps/seamos/hatch-surface.js");
+  const { drawShape } = await import("../apps/seamos/shape-effects.js");
+  const { mapping, rules, ...legacy } = defaultDrawing;
+  assert.equal(readDrawing(legacy).mapping, "uniform");
+  for (const [mode, count] of [
+    ["material", 4],
+    ["face", 3],
+    ["combined", 12],
+  ]) {
+    const settings = { ...defaultDrawing, mapping: mode };
+    const random = { ...settings, rules: shuffleHatches(settings) };
+    assert.equal(Object.keys(random.rules).length, count);
+    assert.deepEqual(readDrawing(JSON.parse(JSON.stringify(random))), random);
+    assert.equal(penTable(random).length, 12);
+    assert.equal(new Set(penGroups(mode).map((g) => g.key)).size, count);
+  }
+  const bytes = new Uint8Array(4),
+    second = new Uint8Array(4);
+  writeHatchSurface(bytes, 0, 2, { x: -1, y: 0, z: 0 }, 1, 0.16, -2);
+  writeHatchSurface(second, 0, 2, { x: 1, y: 0, z: 0 }, -4, 0.16, -2);
+  assert.deepEqual(bytes, second);
+  assert.equal(bytes[2] & 3, 2);
+  assert.equal(bytes[3] & 3, 1);
+
+  const w = 32,
+    h = 24,
+    packed = new Uint8Array(w * h * 4);
+  for (let i = 0; i < packed.length; i += 4) packed.set([81, 128, 160, 119], i);
+  function faceDrawing(material, normal, origin, drawing) {
+    const surfaces = new Uint8Array(packed.length);
+    for (let i = 0; i < w * h; i++) {
+      const u = (i % w) * 0.035,
+        v = Math.floor(i / w) * 0.035;
+      writeHatchSurface(surfaces, i * 4, material, normal, u, v, u + v);
+    }
+    return drawShape(packed, w, h, "technical", origin, drawing, surfaces);
+  }
+  const top = { x: 0, y: 1, z: 0 },
+    wall = { x: 0, y: 0, z: 1 };
+  const base = faceDrawing(0, top, null, defaultDrawing);
+  assert.deepEqual(base, faceDrawing(0, top, { x: 65, y: 13 }, defaultDrawing));
+  const changed = readDrawing({ ...defaultDrawing, rules: { metal0: { pattern: "dashdot", angle: 81 } } });
+  assert.notDeepEqual(base, faceDrawing(0, top, null, changed));
+  assert.notDeepEqual(base, faceDrawing(2, top, null, defaultDrawing));
+  assert.deepEqual(faceDrawing(0, wall, null, defaultDrawing), faceDrawing(0, wall, null, changed));
+  assert.deepEqual(faceDrawing(2, top, null, defaultDrawing), faceDrawing(2, top, null, changed));
 });

@@ -1,4 +1,6 @@
-import { defaultDrawing, hatchPatterns, paperModes } from "./drawing.js";
+import { hatchPatterns, penTable } from "./pen-hatches.js";
+import { hatchSurfaceGLSL } from "./hatch-surface.js";
+import { defaultDrawing, paperModes } from "./drawing.js";
 import { defaultHeatmap, heatmapBytes } from "./heatmap.js";
 import { shapeGLSL } from "./shape-effects.js";
 import { colorEffects, effectSettings } from "./view-effects.js";
@@ -9,13 +11,14 @@ import { Texture, WebGLRenderTarget, Scene, PlaneGeometry, Mesh, ShaderMaterial,
 export class PreviewEffect {
   constructor() {
     this.target = new WebGLRenderTarget(1, 1, { depthBuffer: false });
-    this.heightTarget = new WebGLRenderTarget(1, 1);
+    this.heightTarget = new WebGLRenderTarget(1, 1, { count: 2 });
     this.clearColor = new Color();
     this.heightMaterial = new ShaderMaterial({
       side: DoubleSide,
       uniforms: {
         stackRange: { value: new Vector2() },
         focus: { value: 1 },
+        penMaterial: { value: 0 },
         cutNormal: { value: new Vector3() },
         cutOffset: { value: 0 },
       },
@@ -23,13 +26,14 @@ export class PreviewEffect {
         uniform vec3 cutNormal;
         uniform float cutOffset;
         varying float height, cutDistance;
-        varying vec3 eye;
+        varying vec3 eye, layerPoint;
         void main(){
           vec4 p=vec4(position,1.);
           #ifdef USE_INSTANCING
             p=instanceMatrix*p;
           #endif
           p=modelMatrix*p;
+          layerPoint=p.xyz-vec3(0.,modelMatrix[3].y,0.);
           height=p.y;
           // A cap lies exactly on the world-space plane at all three vertices.
           cutDistance=dot(cutNormal,p.xyz)+cutOffset;
@@ -39,16 +43,25 @@ export class PreviewEffect {
         }`,
       fragmentShader: `
         varying float height,cutDistance;
-        varying vec3 eye;
+        varying vec3 eye, layerPoint;
+        uniform int penMaterial;
+        layout(location=1) out vec4 surfaceData;
+        ${hatchSurfaceGLSL}
         uniform float focus;
         uniform vec2 stackRange;
         void main(){
           vec3 n=normalize(cross(dFdx(eye),dFdy(eye)));
+          vec3 localNormal=cross(dFdx(layerPoint),dFdy(layerPoint));
           if(cutDistance<0.)discard;
+          surfaceData=hatchSurface(layerPoint,localNormal,penMaterial)/255.;
           float h=1.+254.*clamp((height-stackRange.x)*stackRange.y,0.,1.);
           gl_FragColor=vec4(h/255.,n.xy*.5+.5,focus/(focus-eye.z));
         }`,
     });
+    this.heightMaterial.onBeforeRender = (_renderer, _scene, _camera, _geometry, object) => {
+      this.heightMaterial.uniforms.penMaterial.value = object.material.userData.penMaterial;
+      this.heightMaterial.uniformsNeedUpdate = true;
+    };
     this.scene = new Scene();
     const vertexShader = "varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}";
     this.shapeMaterial = new ShaderMaterial({
@@ -56,8 +69,9 @@ export class PreviewEffect {
         heights: { value: this.heightTarget.texture },
         relief: { value: false },
         technical: { value: false },
-        penMode: { value: 0 },
-        penDirection: { value: new Vector2() },
+        surfaces: { value: this.heightTarget.textures[1] },
+        grouped: { value: false },
+        hatchStyles: { value: new Float32Array(36) },
         penSpacing: { value: 4 },
         penWeight: { value: 1 },
         penInk: { value: new Color() },
@@ -202,15 +216,16 @@ export class PreviewEffect {
     if (shaped) {
       this.shapeTarget ??= new WebGLRenderTarget(1, 1, { depthBuffer: false });
       const shading = this.shapeMaterial.uniforms;
-      const penChanged = technical && ["pattern", "angle", "spacing", "weight", "ink"].some((k) => this.lastPen?.[k] !== drawing[k]);
+      const penChanged =
+        technical && ["pattern", "angle", "spacing", "weight", "ink", "mapping", "rules"].some((k) => this.lastPen?.[k] !== drawing[k]);
       if (this.shapeDirty || penChanged || shading.relief.value !== relief || shading.technical.value !== technical) {
         this.shapeTarget.setSize(this.heightTarget.width, this.heightTarget.height);
         shading.relief.value = relief;
         shading.technical.value = technical;
         this.lastPen = drawing;
-        shading.penMode.value = Object.keys(hatchPatterns).indexOf(drawing.pattern);
-        const angle = (drawing.angle * Math.PI) / 180;
-        shading.penDirection.value.set(Math.cos(angle), Math.sin(angle));
+        shading.grouped.value = drawing.mapping !== "uniform";
+        for (const [i, rule] of penTable(drawing).entries())
+          shading.hatchStyles.value.set([Object.keys(hatchPatterns).indexOf(rule.pattern), rule.cos, rule.sin], 3 * i);
         shading.penSpacing.value = drawing.spacing;
         shading.penWeight.value = drawing.weight;
         shading.penInk.value.set(drawing.ink).convertLinearToSRGB();

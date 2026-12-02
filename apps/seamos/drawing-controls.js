@@ -1,12 +1,12 @@
-import { hatchPatterns, paperModes } from "./drawing.js";
+import { hatchPatterns, penMappings, penGroups, penFaces, shuffleHatches, hatchMark } from "./pen-hatches.js";
+import { paperModes, rgbBytes } from "./drawing.js";
 import { effectSettings } from "./view-effects.js";
 import { randomBaseColor, randomEffectColors } from "./materials.js";
 
 export function drawingControls(vp, showRange) {
   const $ = (id) => document.getElementById(id);
   const fields = {
-    pattern: "pen-pattern",
-    angle: "pen-angle",
+    mapping: "pen-mapping",
     spacing: "pen-spacing",
     weight: "pen-weight",
     ink: "pen-ink",
@@ -15,20 +15,101 @@ export function drawingControls(vp, showRange) {
     second: "paper-b",
   };
   for (const [id, label] of Object.entries(hatchPatterns)) $("pen-pattern").add(new Option(label, id));
+  for (const [id, label] of Object.entries(penMappings)) $("pen-mapping").add(new Option(label, id));
+  let selection = 0,
+    rendered;
+  const groupBox = $("pen-groups");
+  function paintSwatch(canvas, rule, d) {
+    const { width: w, height: h } = canvas,
+      ctx = canvas.getContext("2d"),
+      image = ctx.createImageData(w, h);
+    const a = (rule.angle * Math.PI) / 180,
+      cs = Math.cos(a),
+      sn = Math.sin(a),
+      ink = rgbBytes(d.ink),
+      paper = [247, 245, 234];
+    for (let i = 0; i < w * h; i++) {
+      const x = i % w,
+        y = Math.floor(i / w),
+        along = x * cs + y * sn,
+        across = y * cs - x * sn;
+      const pattern = rule.pattern === "adaptive" ? (x < w / 3 ? "dots" : x < (2 * w) / 3 ? "dashes" : "lines") : rule.pattern;
+      const mark = hatchMark(pattern, across, along, d.spacing, d.weight) * (pattern === "shadow" ? 0.35 : 0.85);
+      for (let k = 0; k < 3; k++) image.data[4 * i + k] = paper[k] + (ink[k] - paper[k]) * mark;
+      image.data[4 * i + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  function showGroups(d, groups) {
+    groupBox.hidden = !groups.length;
+    const previous = rendered;
+    if (!previous || d.mapping !== previous.mapping) {
+      groupBox.replaceChildren();
+      selection = 0;
+      const matrix = d.mapping === "combined";
+      groupBox.dataset.matrix = String(matrix);
+      groupBox.style.setProperty("--pen-columns", groups.length.toString());
+      function heading(text, material = false) {
+        const label = document.createElement("span");
+        label.textContent = text;
+        if (material) label.className = "pen-material";
+        groupBox.append(label);
+      }
+      if (matrix) {
+        heading("");
+        for (const face of penFaces) heading(face);
+      } else for (const g of groups) heading(g.label);
+      for (const [i, g] of groups.entries()) {
+        if (matrix && i % 3 === 0) heading(g.label.split(" · ")[0], true);
+        const button = document.createElement("button"),
+          canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 20;
+        canvas.setAttribute("aria-hidden", "true");
+        button.append(canvas);
+        button.onclick = () => {
+          selection = i;
+          sync();
+        };
+        groupBox.append(button);
+      }
+    }
+    const redraw = !previous || ["mapping", "rules", "ink", "weight", "spacing"].some((k) => previous[k] !== d[k]);
+    for (const [i, button] of [...groupBox.querySelectorAll("button")].entries()) {
+      const g = groups[i],
+        rule = d.rules[g.key] ?? g;
+      button.setAttribute("aria-pressed", String(selection === i));
+      if (redraw) {
+        button.title = g.label + " · " + hatchPatterns[rule.pattern] + " · " + Math.round(rule.angle) + "°";
+        button.setAttribute("aria-label", button.title);
+        paintSwatch(button.firstChild, rule, d);
+      }
+    }
+    rendered = d;
+    return groups[selection];
+  }
   function sync() {
     const { technical, ink, relief, color } = effectSettings(vp.effect);
     const d = vp.drawing;
     for (const [field, id] of Object.entries(fields)) $(id).value = d[field];
+    const g = showGroups(d, penGroups(d.mapping));
+    const rule = g ? d.rules[g.key] ?? g : d;
+    $("pen-pattern").value = rule.pattern;
+    $("pen-angle").value = rule.angle;
+    $("pen-pattern-label").textContent = g ? "Hatch for " + g.label : "Hatching";
+    $("shuffle-pen").querySelector("span").textContent = g ? "Shuffle hatches" : "Shuffle pen";
+    showRange("pen-angle", Math.round(rule.angle) + "°");
     for (const [field, unit] of [
-      ["angle", "°"],
       ["spacing", " px"],
       ["weight", " px"],
     ])
-      showRange(fields[field], $(fields[field]).value + unit);
+      showRange(fields[field], g ? Number((d[field] / 4).toFixed(2)) + "% of long edge" : $(fields[field]).value + unit);
     $("effect-hint").textContent =
-      technical && d.pattern === "adaptive"
+      technical && rule.pattern === "adaptive"
         ? "Narrow features use dots, medium features use dashes, and wide faces use lines. Width is measured in the current view."
-        : "Contours follow changes in height, depth and surface direction.";
+        : technical && g
+          ? "Select a swatch to edit its pattern and angle. Spacing and stroke width apply to all surfaces."
+          : "Contours follow changes in height, depth and surface direction.";
     $("effect-hint").hidden = !technical && !relief;
     $("pen-controls").hidden = !technical;
     $("paper-first").hidden = d.paper === "default";
@@ -52,8 +133,16 @@ export function drawingControls(vp, showRange) {
     const el = $(id);
     el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => apply({ [field]: el.type === "range" ? el.valueAsNumber : el.value }));
   }
+  function changeRule() {
+    const rule = { pattern: $("pen-pattern").value, angle: $("pen-angle").valueAsNumber };
+    const group = penGroups(vp.drawing.mapping)[selection];
+    apply(group ? { rules: { ...vp.drawing.rules, [group.key]: rule } } : rule);
+  }
+  $("pen-pattern").onchange = changeRule;
+  $("pen-angle").oninput = changeRule;
   const pick = (options) => options[Math.floor(Math.random() * options.length)];
-  $("shuffle-pen").onclick = () =>
+  $("shuffle-pen").onclick = () => {
+    if (vp.drawing.mapping !== "uniform") return apply({ rules: shuffleHatches(vp.drawing) });
     apply({
       pattern: pick(Object.keys(hatchPatterns).filter((p) => p !== vp.drawing.pattern && p !== "shadow")),
       angle: pick([-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75]),
@@ -61,6 +150,7 @@ export function drawingControls(vp, showRange) {
       weight: pick([0.75, 1, 1.25, 1.5, 2]),
       ink: randomBaseColor({ color: vp.drawing.ink, type: "metal" }),
     });
+  };
   $("shuffle-paper").onclick = () => {
     const [first, second] = randomEffectColors(vp.drawing.first);
     apply({ paper: vp.drawing.paper === "default" ? pick(paperModes.slice(1)) : vp.drawing.paper, first, second });
