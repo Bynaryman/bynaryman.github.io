@@ -1655,3 +1655,38 @@ html:not([data-inspector="advanced"]) .advanced-only {
     max-height: 65dvh;
   }
 }
+
+#pen-groups {
+  display: grid;
+  grid-template-columns: repeat(var(--pen-columns, 3), minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+  margin: 0.6rem 0;
+}
+#pen-groups[data-matrix="true"] {
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+}
+#pen-groups span {
+  font: 0.72rem var(--mono);
+  color: var(--muted);
+  text-align: center;
+}
+#pen-groups .pen-material {
+  text-align: left;
+}
+#pen-groups button {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 2px;
+  background: var(--paper);
+}
+#pen-groups button[aria-pressed="true"] {
+  border-color: var(--blue);
+  outline: 1px solid var(--blue);
+}
+#pen-groups canvas {
+  display: block;
+  width: 100%;
+  height: 20px;
+}

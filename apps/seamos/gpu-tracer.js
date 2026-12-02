@@ -1,3 +1,5 @@
+import { hatchSurfaceGLSL } from "./hatch-surface.js";
+import { penMaterials } from "./pen-hatches.js";
 import { surfaceSize } from "./ground-surfaces.js";
 import { nightGLSL } from "./night-sky.js";
 import { gridGLSL } from "./ground-grid.js";
@@ -49,7 +51,14 @@ export class GpuTracer {
     this.program = gl.createProgram();
     const shaders = [
       compile(gl, gl.VERTEX_SHADER, vertexShader),
-      compile(gl, gl.FRAGMENT_SHADER, source.replace("#include <ground_grid>", gridGLSL).replace("#include <night_sky>", nightGLSL)),
+      compile(
+        gl,
+        gl.FRAGMENT_SHADER,
+        source
+          .replace("#include <hatch_surface>", hatchSurfaceGLSL)
+          .replace("#include <ground_grid>", gridGLSL)
+          .replace("#include <night_sky>", nightGLSL)
+      ),
     ];
     for (const shader of shaders) gl.attachShader(this.program, shader);
     gl.linkProgram(this.program);
@@ -163,7 +172,7 @@ export class GpuTracer {
           root,
           Number(shared),
           ...new Color(s.color).toArray(),
-          s.type === "glass" ? 2 : 0,
+          penMaterials.indexOf(s.type),
           s.roughness,
           metalSurface(s.type) ? s.metalness : 0,
           s.ior,
@@ -184,6 +193,7 @@ export class GpuTracer {
       gl.uniform3fv(u.nightSettings, sky.night?.settings ?? [0, 0, -1]);
       this.lastSky = sky;
     }
+    this.shapeOnly = scene.shapeOnly;
     this.tile = scene.tile;
     const section = scene.section;
     gl.uniform1i(u.cutAxis, section?.axis ?? -1);
@@ -281,8 +291,21 @@ export class GpuTracer {
     if (!readFrame) return null;
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, this.readback);
     this.check();
-    const linear = new Float32Array(3 * width * height);
     const heights = new Uint8Array(width * height);
+    if (this.shapeOnly) {
+      const shape = new Uint8Array(4 * width * height),
+        surfaces = new Uint8Array(shape.length);
+      for (let j = 0; j < shape.length; j += 4) {
+        for (let k = 0; k < 4; k++) {
+          const pair = this.readback[j + k];
+          shape[j + k] = pair & 255;
+          surfaces[j + k] = pair >> 8;
+        }
+        heights[j / 4] = shape[j];
+      }
+      return { heights, shape, surfaces };
+    }
+    const linear = new Float32Array(3 * width * height);
     for (let j = 0, i = 0; i < linear.length; i += 3, j += 4) {
       heights[j / 4] = this.readback[j + 3];
       linear[i] = this.readback[j];

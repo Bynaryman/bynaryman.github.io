@@ -1,3 +1,4 @@
+import { penMaterials } from "./pen-hatches.js";
 import { defaultDrawing } from "./drawing.js";
 import { activeProfile, defaultProfile, profilePositions } from "./extrusion-profile.js";
 import { defaultHeatmap } from "./heatmap.js";
@@ -476,6 +477,7 @@ export class Viewport {
       const mesh = this.meshes[i],
         m = mesh.material,
         s = layer.style;
+      m.userData.penMaterial = penMaterials.indexOf(s.type);
       m.clippingPlanes = this.cut.enabled ? this.clipPlanes : null;
       m.clipShadows = this.cut.enabled;
       const glass = s.type === "glass";
@@ -565,6 +567,7 @@ export class Viewport {
     cap.visible = this.meshes[i].visible;
     cap.position.y = l.y;
     cap.scale.y = l.thickness;
+    cap.material.userData.penMaterial = this.meshes[i].material.userData.penMaterial;
     cap.material.color.set(this.vertexColors.length ? "#ffffff" : l.style.color);
   }
   buildCaps() {

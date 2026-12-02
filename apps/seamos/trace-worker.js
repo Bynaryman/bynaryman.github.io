@@ -1,3 +1,5 @@
+import { writeHatchSurface } from "./hatch-surface.js";
+import { penMaterials } from "./pen-hatches.js";
 import { shapeEffect } from "./view-effects.js";
 import { drawShape } from "./shape-effects.js";
 import { sampleSurface, surfaceSize, defaultSurface, surfaceDefinition } from "./ground-surfaces.js";
@@ -272,7 +274,7 @@ function present() {
   clearTimeout(displayTimer);
   if (!frame) return;
   const { revision, width, height, sample, samples } = frame;
-  const base = frame.shape ? drawShape(frame.shape, width, height, display.effect, frame.tile, display.drawing) : displayMaterial();
+  const base = frame.shape ? drawShape(frame.shape, width, height, display.effect, frame.tile, display.drawing, frame.surfaces) : displayMaterial();
   const pixels = styleFrame(base, width, height, display.effect, frame.heights, frame.tile, display.heatmap, display.drawing);
   if (!frame.tile && sample === samples && cacheRevision !== undefined) completed.set(!!frame.shape, frame);
   postMessage({ revision, width, height, pixels, heights: frame.heights, sample, samples, displayRevision: display.displayRevision }, [
@@ -297,6 +299,7 @@ async function renderShape(scene) {
   const { width, height, tile, revision, matrix: m } = scene,
     focus = scene.focusDistance ?? 20;
   const shape = new Uint8ClampedArray(4 * width * height),
+    surfaces = new Uint8Array(shape.length),
     heights = new Uint8Array(width * height);
   const origin = new Vector3(m[12], m[13], m[14]),
     dir = new Vector3();
@@ -315,6 +318,15 @@ async function renderShape(scene) {
       const { normal: n, distance } = hit,
         pixel = y * width + x,
         i = pixel * 4;
+      writeHatchSurface(
+        surfaces,
+        i,
+        hit.layer.penMaterial,
+        n,
+        origin.x + distance * dir.x,
+        origin.y + distance * dir.y - hit.layer.y,
+        origin.z + distance * dir.z
+      );
       if (n.dot(dir) > 0) n.negate();
       const depth = -distance * (dir.x * m[8] + dir.y * m[9] + dir.z * m[10]);
       shape[i] = heights[pixel] = heightByte(origin.y + distance * dir.y, scene.range);
@@ -323,7 +335,7 @@ async function renderShape(scene) {
       shape[i + 3] = (255 * focus) / (focus + depth);
     }
   }
-  frame = { tile, revision, width, height, shape, heights, sample: 1, samples: 1, backend: scene.backend };
+  frame = { tile, revision, width, height, shape, surfaces, heights, sample: 1, samples: 1, backend: scene.backend };
   present();
 }
 async function render(scene) {
@@ -411,6 +423,7 @@ async function traceScene(scene) {
     return;
   }
   if (scene.shapeOnly) {
+    for (const layer of scene.layers) layer.penMaterial = penMaterials.indexOf(layer.style.type);
     scene.samples = 1;
     scene.cube = null;
     scene.grid = scene.floor = scene.ocean = false;
@@ -442,14 +455,7 @@ async function traceScene(scene) {
         );
         if (!active()) return;
         if (!result) continue;
-        if (scene.shapeOnly) {
-          const shape = new Uint8ClampedArray(width * height * 4);
-          for (let i = 0, p = 0; i < result.heights.length; i++, p += 4) {
-            shape[p] = result.heights[i];
-            for (let k = 0; k < 3; k++) shape[p + 1 + k] = 255 * result.linear[3 * i + k];
-          }
-          frame = { tile: scene.tile, revision: scene.revision, width, height, heights: result.heights, shape, sample, samples: 1, backend };
-        } else frame = { tile: scene.tile, revision: scene.revision, width, height, ...result, sample, samples: scene.samples, backend };
+        frame = { tile: scene.tile, revision: scene.revision, width, height, ...result, sample, samples: scene.samples, backend };
         present();
       }
       return;

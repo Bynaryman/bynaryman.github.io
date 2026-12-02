@@ -104,11 +104,14 @@
           <label><input type="checkbox" id="effect-ink" /> Ink edges</label>
         </div>
         <div id="pen-controls" hidden>
-          <label for="pen-pattern" class="control-label">Hatching</label>
+          <label for="pen-mapping" class="control-label">Assign hatches by</label>
           <div class="lab-picker">
-            <select id="pen-pattern"></select
-            ><button id="shuffle-pen" class="shuffle"><i data-icon="dice"></i>Shuffle pen</button>
+            <select id="pen-mapping"></select
+            ><button id="shuffle-pen" class="shuffle"><i data-icon="dice"></i><span>Shuffle hatches</span></button>
           </div>
+          <div id="pen-groups" role="group" aria-label="Choose a surface to edit"></div>
+          <label for="pen-pattern" id="pen-pattern-label" class="control-label">Hatching</label>
+          <select id="pen-pattern"></select>
           <div class="range-row">
             <label for="pen-angle">Line angle</label><output id="pen-angle-value" for="pen-angle"></output
             ><input type="range" min="-90" max="90" step="1" id="pen-angle" />

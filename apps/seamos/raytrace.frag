@@ -341,6 +341,7 @@ vec3 trace(Ray ray) {
   }
   return sum+weight*environment(ray.d);
 }
+#include <hatch_surface>
 void main() {
   ivec2 pixel=ivec2(gl_FragCoord.xy);
   ivec2 globalPixel=pixel+ivec2(pixelOrigin);
@@ -354,8 +355,12 @@ void main() {
     if(hit.layer>=0){
       vec3 n=transpose(mat3(camera))*(dot(dir,hit.normal)>0.?-hit.normal:hit.normal);
       float depth=-dot(camera[2].xyz,dir)*hit.t;
-      float y=camera[3].y+dir.y*hit.t;
-      radiance=vec4(n.xy*.5+.5,focusDistance/(focusDistance+depth),1.+round(254.*clamp((y-stackRange.x)*stackRange.y,0.,1.)));
+      vec3 point=camera[3].xyz+dir*hit.t;
+      float height=1.+round(254.*clamp((point.y-stackRange.x)*stackRange.y,0.,1.));
+      vec4 shape=vec4(height,round(255.*(n.xy*.5+.5)),round(255.*focusDistance/(focusDistance+depth)));
+      point.y-=entry(materials,3*hit.layer).x;
+      vec4 surface=hatchSurface(point,hit.normal,int(entry(materials,3*hit.layer+1).w));
+      radiance=shape+256.*surface;
     }
     return;
   }
