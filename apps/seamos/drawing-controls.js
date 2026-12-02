@@ -93,6 +93,9 @@ export function drawingControls(vp, showRange) {
     const d = vp.drawing;
     for (const [field, id] of Object.entries(fields)) $(id).value = d[field];
     const g = showGroups(d, penGroups(d.mapping));
+    $("pen-polygon-options").hidden = !g;
+    $("pen-fit").checked = d.fitPen;
+    $("pen-vary").checked = d.varyPen;
     const rule = g ? d.rules[g.key] ?? g : d;
     $("pen-pattern").value = rule.pattern;
     $("pen-angle").value = rule.angle;
@@ -103,7 +106,16 @@ export function drawingControls(vp, showRange) {
       ["spacing", " px"],
       ["weight", " px"],
     ])
-      showRange(fields[field], g ? Number((d[field] / 4).toFixed(2)) + "% of long edge" : $(fields[field]).value + unit);
+      showRange(
+        fields[field],
+        g && d.fitPen
+          ? field === "weight"
+            ? Math.max(3.5, d.weight * 13).toFixed(1) + "% of spacing"
+            : "≤ " + Number((d.spacing * 6.5).toFixed(1)) + "% of part width"
+          : g
+            ? Number((d[field] / 4).toFixed(2)) + "% of long edge"
+            : $(fields[field]).value + unit
+      );
     $("effect-hint").textContent =
       technical && rule.pattern === "adaptive"
         ? "Narrow features use dots, medium features use dashes, and wide faces use lines. Width is measured in the current view."
@@ -133,6 +145,8 @@ export function drawingControls(vp, showRange) {
     const el = $(id);
     el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => apply({ [field]: el.type === "range" ? el.valueAsNumber : el.value }));
   }
+  $("pen-fit").onchange = () => apply({ fitPen: $("pen-fit").checked });
+  $("pen-vary").onchange = () => apply({ varyPen: $("pen-vary").checked });
   function changeRule() {
     const rule = { pattern: $("pen-pattern").value, angle: $("pen-angle").valueAsNumber };
     const group = penGroups(vp.drawing.mapping)[selection];
@@ -142,7 +156,8 @@ export function drawingControls(vp, showRange) {
   $("pen-angle").oninput = changeRule;
   const pick = (options) => options[Math.floor(Math.random() * options.length)];
   $("shuffle-pen").onclick = () => {
-    if (vp.drawing.mapping !== "uniform") return apply({ rules: shuffleHatches(vp.drawing) });
+    if (vp.drawing.mapping !== "uniform")
+      return apply({ rules: shuffleHatches(vp.drawing), penSeed: (vp.drawing.penSeed + 1 + Math.floor(Math.random() * 255)) & 255 });
     apply({
       pattern: pick(Object.keys(hatchPatterns).filter((p) => p !== vp.drawing.pattern && p !== "shadow")),
       angle: pick([-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75]),

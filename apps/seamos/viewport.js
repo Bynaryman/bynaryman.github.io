@@ -1,3 +1,4 @@
+import { polygonHatches } from "./pen-polygons.js";
 import { penMaterials } from "./pen-hatches.js";
 import { defaultDrawing } from "./drawing.js";
 import { activeProfile, defaultProfile, profilePositions } from "./extrusion-profile.js";
@@ -303,7 +304,7 @@ export class Viewport {
     this.layers = layers;
     this.sharedLayout = layers.some((l) => l.parts);
     this.vertexColors = [];
-    this.meshes = layers.map((layer) => {
+    this.meshes = layers.map((layer, layerIndex) => {
       const material = new T.MeshPhysicalMaterial({ flatShading: true, side: T.DoubleSide });
       const filmAmount = { value: 0 };
       material.userData.filmAmount = filmAmount;
@@ -333,9 +334,12 @@ export class Viewport {
         `
           );
       };
-      const makeGeometry = ({ positions, indices }) => {
+      const makeGeometry = (part, partIndex = 0) => {
+        const { positions, indices } = part;
+        part.hatchInfo = polygonHatches(part, layerIndex, partIndex);
         const geometry = new T.BufferGeometry();
         geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
+        geometry.setAttribute("hatchInfo", new T.BufferAttribute(part.hatchInfo, 1));
         geometry.setIndex(new T.BufferAttribute(indices, 1));
         geometry.computeVertexNormals();
         return geometry;
@@ -344,9 +348,9 @@ export class Viewport {
       if (layer.parts) {
         mesh = new T.Group();
         mesh.material = material;
-        for (const part of layer.parts) {
+        for (const [partIndex, part] of layer.parts.entries()) {
           const transforms = part.placements;
-          const child = new T.InstancedMesh(makeGeometry(part), material, transforms.length / 8);
+          const child = new T.InstancedMesh(makeGeometry(part, partIndex), material, transforms.length / 8);
           const matrix = new T.Matrix4();
           for (let i = 0; i < transforms.length; i += 8) {
             matrix.set(
@@ -574,10 +578,11 @@ export class Viewport {
     this.clearCaps();
     for (const [i, l] of this.layers.entries()) {
       if (!l.thickness) continue;
-      const { positions, colors } = cutFaces(l, this.section, this.vertexColors[i]);
+      const { positions, colors, hatchInfo } = cutFaces(l, this.section, this.vertexColors[i]);
       if (!positions.length) continue;
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.BufferAttribute(positions, 3));
+      geo.setAttribute("hatchInfo", new T.BufferAttribute(hatchInfo, 1));
       geo.computeVertexNormals();
       if (colors.length) geo.setAttribute("color", new T.BufferAttribute(colors, 3, true));
       const cap = new T.Mesh(geo, new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: !!colors.length, roughness: 0.55 }));
@@ -930,7 +935,10 @@ export class Viewport {
   }
   syncGeometry(worker) {
     if (worker.meshVersion === this.geometryVersion) return;
-    worker.postMessage({ type: "geometry", layers: this.layers.map((l) => ({ positions: l.positions, indices: l.indices, parts: l.parts })) });
+    worker.postMessage({
+      type: "geometry",
+      layers: this.layers.map((l) => ({ positions: l.positions, indices: l.indices, hatchInfo: l.hatchInfo, parts: l.parts })),
+    });
     worker.meshVersion = this.geometryVersion;
   }
   geometryWorker() {

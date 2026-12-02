@@ -109,6 +109,10 @@
             <select id="pen-mapping"></select
             ><button id="shuffle-pen" class="shuffle"><i data-icon="dice"></i><span>Shuffle hatches</span></button>
           </div>
+          <div id="pen-polygon-options" class="effect-switches">
+            <label><input id="pen-fit" type="checkbox" checked /> Fit strokes to part</label>
+            <label><input id="pen-vary" type="checkbox" checked /> Vary neighboring parts</label>
+          </div>
           <div id="pen-groups" role="group" aria-label="Choose a surface to edit"></div>
           <label for="pen-pattern" id="pen-pattern-label" class="control-label">Hatching</label>
           <select id="pen-pattern"></select>
@@ -118,11 +122,11 @@
           </div>
           <div class="range-row">
             <label for="pen-spacing">Line spacing</label><output for="pen-spacing" id="pen-spacing-value"></output
-            ><input id="pen-spacing" type="range" min="3" max="24" step="1" />
+            ><input id="pen-spacing" type="range" min="1" max="24" step=".25" />
           </div>
           <div class="range-row">
             <label for="pen-weight">Stroke width</label><output for="pen-weight" id="pen-weight-value"></output
-            ><input id="pen-weight" type="range" min="0.5" max="3" step="0.25" />
+            ><input id="pen-weight" type="range" min=".1" max="3" step=".05" />
           </div>
           <label class="color-line">Pen ink <input type="color" id="pen-ink" /></label>
         </div>

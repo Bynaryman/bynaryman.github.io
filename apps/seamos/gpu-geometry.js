@@ -72,6 +72,7 @@ export function packTrees(trees, limit) {
       primitives.data[at] = vertex + order[i];
       primitives.data[at + 1] = vertex + order[i + 1];
       primitives.data[at + 2] = vertex + order[i + 2];
+      primitives.data[at + 3] = geometry.attributes.hatchInfo?.array[order[i]] ?? 0;
     }
     for (let i = 0; i < coords.length; i += 3) {
       const at = vertex++ * 4;
@@ -106,7 +107,10 @@ export function packTrees(trees, limit) {
     const order = tree.placementsTree.geometry.index.array;
     for (let i = 0; i < order.length; i += 3) {
       const id = order[i] / 3;
-      primitives.data[4 * primitive++] = starts[tree.partIds[id]] + tree.offsets[id] / 8;
+      const at = 4 * primitive++,
+        instance = tree.offsets[id] / 8;
+      primitives.data[at] = starts[tree.partIds[id]] + instance;
+      primitives.data[at + 3] = instance & 255;
     }
     if (placement - base !== tree.partIds.length) throw new Error("Invalid placement index.");
   }

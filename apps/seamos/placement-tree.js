@@ -1,8 +1,9 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, MeshBVH, Ray } from "./lib/intersections.js";
 
-function tree(positions, indices) {
+function tree(positions, indices, hatchInfo) {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  if (hatchInfo) geometry.setAttribute("hatchInfo", new BufferAttribute(hatchInfo, 1));
   if (indices) geometry.setIndex(new BufferAttribute(indices, 1));
   return new MeshBVH(geometry, { maxLeafTris: 10 });
 }
@@ -10,15 +11,15 @@ function tree(positions, indices) {
 // A top-level BVH indexes placement bounds. Leaves reuse the exact triangle
 // BVH for their cell instead of storing another copy at each location.
 export function layerTree(layer) {
-  if (!layer.parts) return tree(layer.positions, layer.indices);
+  if (!layer.parts) return tree(layer.positions, layer.indices, layer.hatchInfo);
   const parts = layer.parts;
   const total = parts.reduce((n, p) => n + p.placements.length / 8, 0);
   const bounds = new Float32Array(total * 9),
     partIds = new Uint32Array(total),
     offsets = new Uint32Array(total);
   let id = 0;
-  const trees = parts.map(({ positions, indices, placements }, part) => {
-    const bvh = tree(positions, indices);
+  const trees = parts.map(({ positions, indices, placements, hatchInfo }, part) => {
+    const bvh = tree(positions, indices, hatchInfo);
     const box = bvh.geometry.boundingBox;
     for (let i = 0; i < placements.length; i += 8) {
       const [a, b, c, d, x, z] = placements.subarray(i, i + 6);

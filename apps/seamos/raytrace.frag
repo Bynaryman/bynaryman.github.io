@@ -44,8 +44,9 @@ vec4 entry(sampler2D data, int id) {
 #include <ground_grid>
 #include <night_sky>
 
+#include <hatch_surface>
 struct Ray { vec3 o; vec3 d; };
-struct Hit { float t; vec3 normal; int layer; int tint; };
+struct Hit { float t; vec3 normal; int layer; int tint; int hatch; };
 
 vec3 inverseDirection(vec3 d) {
   return mix(vec3(-1.0),vec3(1.0),greaterThanEqual(d,vec3(0))) / max(abs(d), vec3(1e-22));
@@ -73,7 +74,8 @@ bool meshHit(Ray ray, int root, int layer, bool shadow, float nearT, inout Hit b
     }
     node++;
     for(int j=0;j<count;j++) {
-      ivec3 ids=ivec3(entry(primitives,int(lo.w)+j).xyz);
+      vec4 triangle=entry(primitives,int(lo.w)+j);
+      ivec3 ids=ivec3(triangle.xyz);
       vec4 a=entry(vertices,ids.x);
       vec3 e1=entry(vertices,ids.y).xyz-a.xyz, e2=entry(vertices,ids.z).xyz-a.xyz;
       vec3 p=cross(ray.d,e2);
@@ -87,7 +89,7 @@ bool meshHit(Ray ray, int root, int layer, bool shadow, float nearT, inout Hit b
       if(v<0.0 || u+v>1.0) continue;
       float t=dot(e2,q)/det;
       if(t<=nearT || t>=best.t) continue;
-      best=Hit(t,normalize(cross(e1,e2)),layer,int(a.w));
+      best=Hit(t,normalize(cross(e1,e2)),layer,int(a.w),int(triangle.w));
       found=true;
       if(shadow) return true;
     }
@@ -108,7 +110,8 @@ bool placedHit(Ray ray, int root, int layer, bool shadow, float nearT, inout Hit
     }
     node++;
     for(int j=0;j<count;j++) {
-      int id=int(entry(primitives,int(lo.w)+j).x);
+      vec4 proxy=entry(primitives,int(lo.w)+j);
+      int id=int(proxy.x);
       vec4 m=entry(instances,2*id), ref=entry(instances,2*id+1);
       float det=m.x*m.w-m.y*m.z;
       if(det==0.0) continue;
@@ -119,6 +122,7 @@ bool placedHit(Ray ray, int root, int layer, bool shadow, float nearT, inout Hit
       if(meshHit(local,int(ref.z),layer,shadow,nearT,best)) {
         best.normal.xz=transpose(toCell)*best.normal.xz;
         best.tint=int(ref.w);
+        if(shapeOnly)best.hatch=placedHatch(best.hatch,int(proxy.w),length(m.xy));
         found=true;
         if(shadow) return true;
       }
@@ -136,13 +140,13 @@ Hit boxSurface(Ray ray,vec3 lower,vec3 upper,int id) {
   vec3 inv=inverseDirection(ray.d), a=(lower-ray.o)*inv,b=(upper-ray.o)*inv;
   vec3 lo=min(a,b),hi=max(a,b);
   float enter=max(lo.x,max(lo.y,lo.z)),leave=min(hi.x,min(hi.y,hi.z));
-  if(leave<enter || leave<=eps) return Hit(farT,vec3(0),-1,0);
+  if(leave<enter || leave<=eps) return Hit(farT,vec3(0),-1,0,0);
   bool outside=enter>eps;
   vec3 bounds=outside?lo:hi;
   float t=outside?enter:leave;
   int axis=t==bounds.x?0:(t==bounds.y?1:2);
   vec3 n=vec3(0);n[axis]=sign(ray.d[axis])*(outside?-1.:1.);
-  return Hit(t,n,id,0);
+  return Hit(t,n,id,0,0);
 }
 
 // Search only the retained half-space. At the cut plane a vertical probe
@@ -158,7 +162,7 @@ Hit nearest(Ray ray, bool shadow, float limit) {
       else farClip=min(farClip,cutT);
     }
   }
-  Hit best=Hit(farClip,vec3(0),-1,0);
+  Hit best=Hit(farClip,vec3(0),-1,0,0);
   for(int k=0;k<layerCount;k++) {
     int layer=ray.d.y<0.0 ? layerCount-1-k : k;
     vec4 layoutData=entry(materials,layer*3);
@@ -168,9 +172,9 @@ Hit nearest(Ray ray, bool shadow, float limit) {
       vec3 p=ray.o+ray.d*cutT;
       float h=(p.y-layoutData.x)/layoutData.y;
       if(h>=0. && h<=1.) {
-        Hit top=Hit(farT,vec3(0),-1,0);
+        Hit top=Hit(farT,vec3(0),-1,0,0);
         if(layerHit(Ray(vec3(p.x,2.,p.z),vec3(0,-1,0)),layoutData,layer,false,eps,top) && 2.-top.t>=h) {
-          vec3 n=vec3(0);n[cutAxis]=1.;best=Hit(cutT,n,layer,top.tint);
+          vec3 n=vec3(0);n[cutAxis]=1.;best=Hit(cutT,n,layer,top.tint,top.hatch);
           if(shadow) return best;
         }
       }
@@ -210,14 +214,14 @@ Hit nearest(Ray ray, bool shadow, float limit) {
     float t=(waterHeight+gridLift-ray.o.y)/ray.d.y;
     if(t>eps && t<best.t){
       vec2 p=ray.o.xz+t*ray.d.xz;
-      if(board && all(lessThanEqual(abs(p),boardSize*.5)))return Hit(t,vec3(0,1,0),-6,0);
+      if(board && all(lessThanEqual(abs(p),boardSize*.5)))return Hit(t,vec3(0,1,0),-6,0,0);
       int band=board?0:gridBand(p);
-      if(band>0)return Hit(t,vec3(0,1,0),-5,band);
+      if(band>0)return Hit(t,vec3(0,1,0),-5,band,0);
     }
   }
   if(!shadow && hasFloor && ray.d.y<0.0) {
     float t=(waterHeight-ray.o.y)/ray.d.y;
-    if(t>eps && t<best.t) best=Hit(t,vec3(0,1,0),-2,0);
+    if(t>eps && t<best.t) best=Hit(t,vec3(0,1,0),-2,0,0);
   }
   return best;
 }
@@ -341,7 +345,6 @@ vec3 trace(Ray ray) {
   }
   return sum+weight*environment(ray.d);
 }
-#include <hatch_surface>
 void main() {
   ivec2 pixel=ivec2(gl_FragCoord.xy);
   ivec2 globalPixel=pixel+ivec2(pixelOrigin);
@@ -359,8 +362,9 @@ void main() {
       float height=1.+round(254.*clamp((point.y-stackRange.x)*stackRange.y,0.,1.));
       vec4 shape=vec4(height,round(255.*(n.xy*.5+.5)),round(255.*focusDistance/(focusDistance+depth)));
       point.y-=entry(materials,3*hit.layer).x;
-      vec4 surface=hatchSurface(point,hit.normal,int(entry(materials,3*hit.layer+1).w));
-      radiance=shape+256.*surface;
+      vec4 detail;
+      vec4 surface=hatchSurface(point,hit.normal,int(entry(materials,3*hit.layer+1).w),hit.hatch,detail);
+      radiance=shape+256.*surface+65536.*detail;
     }
     return;
   }

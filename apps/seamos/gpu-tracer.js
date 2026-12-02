@@ -294,16 +294,18 @@ export class GpuTracer {
     const heights = new Uint8Array(width * height);
     if (this.shapeOnly) {
       const shape = new Uint8Array(4 * width * height),
-        surfaces = new Uint8Array(shape.length);
+        surfaces = new Uint8Array(shape.length),
+        detail = new Uint8Array(shape.length);
       for (let j = 0; j < shape.length; j += 4) {
         for (let k = 0; k < 4; k++) {
           const pair = this.readback[j + k];
           shape[j + k] = pair & 255;
-          surfaces[j + k] = pair >> 8;
+          surfaces[j + k] = (pair >> 8) & 255;
+          detail[j + k] = pair >> 16;
         }
         heights[j / 4] = shape[j];
       }
-      return { heights, shape, surfaces };
+      return { heights, shape, surfaces, detail };
     }
     const linear = new Float32Array(3 * width * height);
     for (let j = 0, i = 0; i < linear.length; i += 3, j += 4) {

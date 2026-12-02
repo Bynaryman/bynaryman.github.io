@@ -938,3 +938,58 @@ test("hatch assignments survive a shared view and select the hit finish and chip
   assert.deepEqual(faceDrawing(0, wall, null, defaultDrawing), faceDrawing(0, wall, null, changed));
   assert.deepEqual(faceDrawing(2, top, null, defaultDrawing), faceDrawing(2, top, null, changed));
 });
+
+test("fitted pen sizes come from the mask footprint and neighboring placed polygons get stable strokes", async () => {
+  const { polygonHatches, placedHatch } = await import("../apps/seamos/pen-polygons.js");
+  const { fineMark } = await import("../apps/seamos/fine-hatch.js");
+  const { readDrawing, defaultDrawing } = await import("../apps/seamos/drawing.js");
+  const { drawShape } = await import("../apps/seamos/shape-effects.js");
+  const { writeHatchSurface } = await import("../apps/seamos/hatch-surface.js");
+  // Two rectangular wires of different widths, each with a roof and a base.
+  const positions = [];
+  for (const z of [0.1, 0.025])
+    for (const y of [0, 1])
+      for (const [x, v] of [
+        [0, 0],
+        [1, 0],
+        [1, z],
+        [0, z],
+      ])
+        positions.push(x, y, v);
+  const codes = polygonHatches({ positions, spans: [8, 0, 0, 16, 0, 0] }, 3, 0);
+  assert.ok(codes.slice(0, 8).every((v) => v === codes[0]));
+  assert.notEqual(codes[0] & 255, codes[8] & 255);
+  assert.ok(codes[8] >> 8 > codes[0] >> 8);
+  assert.equal(placedHatch(codes[0], 0, 1), codes[0]);
+  assert.notEqual(placedHatch(codes[0], 1, 1) & 255, codes[0] & 255);
+  assert.equal(placedHatch(codes[0], 1, 2) >> 8, (codes[0] >> 8) - 12);
+  for (const scale of [1, 8, 64]) {
+    const marks = Array.from({ length: 200 }, (_, i) => fineMark("lines", i / scale, 0, 1 / scale, 1 / scale, 8, 1, 4, 0, 0));
+    // Zooming 64x still leaves fine, individually resolved strokes.
+    assert.ok(marks.filter((m, i) => m > 0.3 && (marks[i - 1] ?? 0) <= 0.3).length >= 19);
+    assert.ok(marks.reduce((sum, m) => sum + m, 0) / marks.length < 0.17);
+  }
+  const w = 30,
+    h = 20,
+    packed = new Uint8Array(w * h * 4),
+    surf = new Uint8Array(packed.length);
+  function paint(code, drawing, tile) {
+    const detail = new Uint8Array(packed.length);
+    for (let i = 0; i < packed.length; i += 4) {
+      packed.set([83, 128, 160, 119], i);
+      writeHatchSurface(surf, i, 0, { x: 0, y: 1, z: 0 }, ((i / 4) % w) * 0.001, 0, Math.floor(i / 4 / w) * 0.001, detail, code);
+    }
+    return drawShape(packed, w, h, "technical", tile, drawing, surf, detail);
+  }
+  const next = placedHatch(codes[0], 1, 1),
+    d = readDrawing({ ...defaultDrawing, spacing: 1.75, weight: 0.35, penSeed: 17 });
+  assert.deepEqual(readDrawing(JSON.parse(JSON.stringify(d))), d);
+  assert.deepEqual(paint(next, d), paint(next, d, { x: 30, y: 16 }));
+  assert.notDeepEqual(paint(codes[0], d), paint(next, d));
+  const uniformParts = { ...d, varyPen: false };
+  assert.deepEqual(paint(codes[0], uniformParts), paint(next, uniformParts));
+  assert.notDeepEqual(paint(next, d), paint(next, { ...d, penSeed: 61 }));
+  const legacy = readDrawing({ mapping: "combined", pattern: "lines" });
+  assert.equal(legacy.fitPen, false);
+  assert.equal(legacy.varyPen, false);
+});

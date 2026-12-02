@@ -1,3 +1,4 @@
+import { placedHatchGLSL } from "./pen-polygons.js";
 import { hatchPatterns, penTable } from "./pen-hatches.js";
 import { hatchSurfaceGLSL } from "./hatch-surface.js";
 import { defaultDrawing, paperModes } from "./drawing.js";
@@ -11,7 +12,7 @@ import { Texture, WebGLRenderTarget, Scene, PlaneGeometry, Mesh, ShaderMaterial,
 export class PreviewEffect {
   constructor() {
     this.target = new WebGLRenderTarget(1, 1, { depthBuffer: false });
-    this.heightTarget = new WebGLRenderTarget(1, 1, { count: 2 });
+    this.heightTarget = new WebGLRenderTarget(1, 1, { count: 3 });
     this.clearColor = new Color();
     this.heightMaterial = new ShaderMaterial({
       side: DoubleSide,
@@ -23,14 +24,19 @@ export class PreviewEffect {
         cutOffset: { value: 0 },
       },
       vertexShader: `
+        ${placedHatchGLSL}
+        attribute float hatchInfo;
+        flat varying int hatchCode;
         uniform vec3 cutNormal;
         uniform float cutOffset;
         varying float height, cutDistance;
         varying vec3 eye, layerPoint;
         void main(){
           vec4 p=vec4(position,1.);
+          hatchCode=int(hatchInfo);
           #ifdef USE_INSTANCING
             p=instanceMatrix*p;
+            hatchCode=placedHatch(hatchCode,gl_InstanceID,length(instanceMatrix[0].xz));
           #endif
           p=modelMatrix*p;
           layerPoint=p.xyz-vec3(0.,modelMatrix[3].y,0.);
@@ -45,6 +51,8 @@ export class PreviewEffect {
         varying float height,cutDistance;
         varying vec3 eye, layerPoint;
         uniform int penMaterial;
+        flat varying int hatchCode;
+        layout(location=2) out vec4 featureData;
         layout(location=1) out vec4 surfaceData;
         ${hatchSurfaceGLSL}
         uniform float focus;
@@ -53,7 +61,9 @@ export class PreviewEffect {
           vec3 n=normalize(cross(dFdx(eye),dFdy(eye)));
           vec3 localNormal=cross(dFdx(layerPoint),dFdy(layerPoint));
           if(cutDistance<0.)discard;
-          surfaceData=hatchSurface(layerPoint,localNormal,penMaterial)/255.;
+          vec4 detail;
+          surfaceData=hatchSurface(layerPoint,localNormal,penMaterial,hatchCode,detail)/255.;
+          featureData=detail/255.;
           float h=1.+254.*clamp((height-stackRange.x)*stackRange.y,0.,1.);
           gl_FragColor=vec4(h/255.,n.xy*.5+.5,focus/(focus-eye.z));
         }`,
@@ -70,6 +80,10 @@ export class PreviewEffect {
         relief: { value: false },
         technical: { value: false },
         surfaces: { value: this.heightTarget.textures[1] },
+        features: { value: this.heightTarget.textures[2] },
+        fitPen: { value: true },
+        varyPen: { value: true },
+        penSeed: { value: 0 },
         grouped: { value: false },
         hatchStyles: { value: new Float32Array(36) },
         penSpacing: { value: 4 },
@@ -217,7 +231,10 @@ export class PreviewEffect {
       this.shapeTarget ??= new WebGLRenderTarget(1, 1, { depthBuffer: false });
       const shading = this.shapeMaterial.uniforms;
       const penChanged =
-        technical && ["pattern", "angle", "spacing", "weight", "ink", "mapping", "rules"].some((k) => this.lastPen?.[k] !== drawing[k]);
+        technical &&
+        ["pattern", "angle", "spacing", "weight", "ink", "mapping", "rules", "fitPen", "varyPen", "penSeed"].some(
+          (k) => this.lastPen?.[k] !== drawing[k]
+        );
       if (this.shapeDirty || penChanged || shading.relief.value !== relief || shading.technical.value !== technical) {
         this.shapeTarget.setSize(this.heightTarget.width, this.heightTarget.height);
         shading.relief.value = relief;
@@ -226,6 +243,9 @@ export class PreviewEffect {
         shading.grouped.value = drawing.mapping !== "uniform";
         for (const [i, rule] of penTable(drawing).entries())
           shading.hatchStyles.value.set([Object.keys(hatchPatterns).indexOf(rule.pattern), rule.cos, rule.sin], 3 * i);
+        shading.fitPen.value = drawing.fitPen;
+        shading.varyPen.value = drawing.varyPen;
+        shading.penSeed.value = drawing.penSeed;
         shading.penSpacing.value = drawing.spacing;
         shading.penWeight.value = drawing.weight;
         shading.penInk.value.set(drawing.ink).convertLinearToSRGB();
