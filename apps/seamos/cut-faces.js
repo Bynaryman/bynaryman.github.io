@@ -1,3 +1,4 @@
+import { placedHatch } from "./pen-polygons.js";
 // A vertical cut through an extruded mask gives alternating filled intervals.
 // Work only on intersected placements and keep each cut face's original color owner.
 const footprints = new WeakMap();
@@ -91,6 +92,7 @@ function crosses(box, a, b, d) {
 export function cutFaces(layer, section, colors) {
   const positions = [],
     tints = [],
+    hatches = [],
     axis = section.axis,
     plane = section.cutAt;
   for (const [partIndex, part] of (layer.parts || [layer]).entries()) {
@@ -113,7 +115,9 @@ export function cutFaces(layer, section, colors) {
         const { start, n, levels } = ring;
         const bytes = part.placements ? colors?.[partIndex] : colors;
         const ci = part.placements ? (j / 8) * 3 : start * 3;
+        const hatch = placedHatch(part.hatchInfo?.[start] ?? 0, j / 8, Math.hypot(a, b));
         function vertex(u, h) {
+          hatches.push(hatch);
           if (axis === 0) positions.push(plane, h, u);
           else positions.push(u, h, plane);
           if (bytes) tints.push(bytes[ci], bytes[ci + 1], bytes[ci + 2]);
@@ -198,5 +202,5 @@ export function cutFaces(layer, section, colors) {
       }
     }
   }
-  return { positions: new Float32Array(positions), colors: new Uint8Array(tints) };
+  return { positions: new Float32Array(positions), colors: new Uint8Array(tints), hatchInfo: new Uint16Array(hatches) };
 }

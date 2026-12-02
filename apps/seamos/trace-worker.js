@@ -1,3 +1,4 @@
+import { placedHatch } from "./pen-polygons.js";
 import { writeHatchSurface } from "./hatch-surface.js";
 import { penMaterials } from "./pen-hatches.js";
 import { shapeEffect } from "./view-effects.js";
@@ -29,6 +30,14 @@ const epsilon = 0.000015;
 const maxBounces = 4;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
+function hitHatch(tree, hit) {
+  const mesh = hit.part === undefined ? tree : tree.trees[hit.part];
+  const code = mesh.geometry.attributes.hatchInfo?.array[hit.face.a] ?? 0;
+  if (hit.part === undefined) return code;
+  const tr = tree.parts[hit.part].placements,
+    at = 8 * hit.instance;
+  return placedHatch(code, hit.instance, Math.hypot(tr[at], tr[at + 1]));
+}
 function nearest(origin, dir, scene, shadow = false, distanceLimit = Infinity) {
   const { layers, section } = scene;
   let near = epsilon,
@@ -62,7 +71,14 @@ function nearest(origin, dir, scene, shadow = false, distanceLimit = Infinity) {
           const normal = new Vector3();
           normal[axis] = 1;
           best = cutT;
-          result = { layer, part: cap.part, vertex: cap.instance ?? cap.face.a, normal, distance: cutT };
+          result = {
+            layer,
+            part: cap.part,
+            vertex: cap.instance ?? cap.face.a,
+            normal,
+            distance: cutT,
+            hatch: scene.shapeOnly ? hitHatch(trees[i], cap) : 0,
+          };
         }
       }
     }
@@ -80,7 +96,14 @@ function nearest(origin, dir, scene, shadow = false, distanceLimit = Infinity) {
       best = hit.distance / scale;
       const normal = hit.face.normal.clone();
       normal.y /= layer.thickness;
-      result = { layer, part: hit.part, vertex: hit.instance ?? hit.face.a, normal: normal.normalize(), distance: best };
+      result = {
+        layer,
+        part: hit.part,
+        vertex: hit.instance ?? hit.face.a,
+        normal: normal.normalize(),
+        distance: best,
+        hatch: scene.shapeOnly ? hitHatch(trees[i], hit) : 0,
+      };
     }
   }
   if (!result) best = Infinity;
@@ -274,7 +297,9 @@ function present() {
   clearTimeout(displayTimer);
   if (!frame) return;
   const { revision, width, height, sample, samples } = frame;
-  const base = frame.shape ? drawShape(frame.shape, width, height, display.effect, frame.tile, display.drawing, frame.surfaces) : displayMaterial();
+  const base = frame.shape
+    ? drawShape(frame.shape, width, height, display.effect, frame.tile, display.drawing, frame.surfaces, frame.detail)
+    : displayMaterial();
   const pixels = styleFrame(base, width, height, display.effect, frame.heights, frame.tile, display.heatmap, display.drawing);
   if (!frame.tile && sample === samples && cacheRevision !== undefined) completed.set(!!frame.shape, frame);
   postMessage({ revision, width, height, pixels, heights: frame.heights, sample, samples, displayRevision: display.displayRevision }, [
@@ -300,6 +325,7 @@ async function renderShape(scene) {
     focus = scene.focusDistance ?? 20;
   const shape = new Uint8ClampedArray(4 * width * height),
     surfaces = new Uint8Array(shape.length),
+    detail = new Uint8Array(shape.length),
     heights = new Uint8Array(width * height);
   const origin = new Vector3(m[12], m[13], m[14]),
     dir = new Vector3();
@@ -325,7 +351,9 @@ async function renderShape(scene) {
         n,
         origin.x + distance * dir.x,
         origin.y + distance * dir.y - hit.layer.y,
-        origin.z + distance * dir.z
+        origin.z + distance * dir.z,
+        detail,
+        hit.hatch
       );
       if (n.dot(dir) > 0) n.negate();
       const depth = -distance * (dir.x * m[8] + dir.y * m[9] + dir.z * m[10]);
@@ -335,7 +363,7 @@ async function renderShape(scene) {
       shape[i + 3] = (255 * focus) / (focus + depth);
     }
   }
-  frame = { tile, revision, width, height, shape, surfaces, heights, sample: 1, samples: 1, backend: scene.backend };
+  frame = { tile, revision, width, height, shape, surfaces, detail, heights, sample: 1, samples: 1, backend: scene.backend };
   present();
 }
 async function render(scene) {

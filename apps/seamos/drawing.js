@@ -3,6 +3,9 @@ export { hatchPatterns };
 export const paperModes = ["default", "solid", "fade", "radial"];
 export const defaultDrawing = Object.freeze({
   mapping: "combined",
+  fitPen: true,
+  varyPen: true,
+  penSeed: 0,
   rules: Object.freeze({}),
   pattern: "shadow",
   angle: -27,
@@ -16,8 +19,12 @@ export const defaultDrawing = Object.freeze({
 export function readDrawing(value) {
   const d = { ...defaultDrawing };
   if (!value) return d;
+  const savedPattern = typeof value.pattern === "string" && Object.hasOwn(hatchPatterns, value.pattern);
   if (typeof value.mapping === "string" && Object.hasOwn(penMappings, value.mapping)) d.mapping = value.mapping;
-  else if (typeof value.pattern === "string" && Object.hasOwn(hatchPatterns, value.pattern)) d.mapping = "uniform";
+  else if (savedPattern) d.mapping = "uniform";
+  // Preserve the fixed scale and continuous hatching in older shared drawings.
+  for (const key of ["fitPen", "varyPen"]) d[key] = typeof value[key] === "boolean" ? value[key] : !savedPattern;
+  if (Number.isInteger(value.penSeed) && value.penSeed >= 0 && value.penSeed <= 255) d.penSeed = value.penSeed;
   const rules = {};
   if (value.rules && typeof value.rules === "object") {
     for (const mode of ["material", "face", "combined"])
@@ -28,12 +35,12 @@ export function readDrawing(value) {
       }
   }
   d.rules = rules;
-  if (typeof value.pattern === "string" && Object.hasOwn(hatchPatterns, value.pattern)) d.pattern = value.pattern;
+  if (savedPattern) d.pattern = value.pattern;
   if (paperModes.includes(value.paper)) d.paper = value.paper;
   for (const [k, min, max] of [
     ["angle", -90, 90],
-    ["spacing", 3, 24],
-    ["weight", 0.5, 3],
+    ["spacing", 1, 24],
+    ["weight", 0.1, 3],
   ]) {
     if (Number.isFinite(value[k]) && value[k] >= min && value[k] <= max) d[k] = value[k];
   }
