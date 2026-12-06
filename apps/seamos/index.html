@@ -20,12 +20,40 @@
           <i data-icon="folder"></i><span>Open layout</span>
         </button>
         <input hidden type="file" id="file" accept=".gds,.gdsii,.gds2,.oas,.oasis" />
+        <button id="projects" class="button" aria-label="Projects" title="Save or open a project" aria-haspopup="dialog">
+          <i data-icon="save"></i><span>Projects</span>
+        </button>
         <button id="share" class="button" aria-label="Share view" title="Share this layout and view" disabled>
           <i data-icon="link"></i><span>Share</span>
         </button>
         <button id="export" class="button primary" aria-label="Export image" disabled><i data-icon="download"></i><span>Export image</span></button>
       </div>
     </header>
+    <dialog id="project-dialog" aria-labelledby="project-title">
+      <div class="section-heading">
+        <h2 id="project-title">Projects</h2>
+        <button id="project-close" class="button">Close</button>
+      </div>
+      <p class="mode-hint">
+        Save the layout, scene and movie keyframes in this browser. Bookmark the saved project to reopen it, or use Share for another device.
+      </p>
+      <form id="project-form">
+        <label class="control-label" for="project-name">Project name</label>
+        <div class="share-field">
+          <input id="project-name" type="text" required maxlength="100" autocomplete="off" /><button id="save-project" class="button primary">
+            Save project
+          </button>
+        </div>
+      </form>
+      <div id="project-library" hidden>
+        <label class="control-label" for="project-list">Saved projects</label>
+        <select id="project-list"></select>
+        <div class="project-actions">
+          <button id="open-project" class="button">Open project</button><button id="delete-project" class="button">Delete</button>
+        </div>
+      </div>
+      <p class="mode-hint" id="project-status" role="status"></p>
+    </dialog>
     <dialog id="share-dialog" aria-labelledby="share-title">
       <div class="section-heading">
         <h2 id="share-title">Share view</h2>
@@ -247,6 +275,21 @@
               <div class="file-meta"><span id="file-type">GDSII demo</span><span id="filename">prism_core.gds</span></div>
             </div>
             <div class="viewport-actions">
+              <div class="history-actions">
+                <button class="icon-button" id="undo" aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z" title="Undo (Ctrl/⌘ Z)" disabled>
+                  <i data-icon="undo"></i>
+                </button>
+                <button
+                  class="icon-button"
+                  id="redo"
+                  aria-label="Redo"
+                  aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
+                  title="Redo (Ctrl Y or Ctrl/⌘ Shift Z)"
+                  disabled
+                >
+                  <i data-icon="redo"></i>
+                </button>
+              </div>
               <div class="camera-select">
                 <i data-icon="cube"></i
                 ><select id="view" aria-label="Camera view">

@@ -1,3 +1,6 @@
+import { editHistory, bindEditHistory } from "./edit-history.js";
+import { projectLibrary } from "./projects.js";
+import { readProject } from "./project-store.js";
 import { drawingControls } from "./drawing-controls.js";
 import { signalPanel } from "./signals.js";
 import { profileControls } from "./profile-controls.js";
@@ -30,7 +33,8 @@ let layers = [],
   currentFile,
   currentCell,
   cellNames = [];
-let request = 0,
+let importing = false,
+  request = 0,
   reader,
   cancelImport,
   noticeTimer,
@@ -117,7 +121,7 @@ function updateMaterials() {
   renderLayers();
   renderPresets();
 }
-const environment = environmentPanel(vp, movie, notice, showRange);
+const environment = environmentPanel(vp, movie, notice, showRange, () => edits.record());
 presetGallery(() => switchTab("material"));
 const materialPreset = $("material-preset");
 materialPreset.add(new Option("Custom materials", "custom"));
@@ -392,6 +396,8 @@ function install(mesh, file, cellChange) {
   ready(vp.trace ? "Preparing ray trace" : "Ready");
 }
 function beginImport() {
+  importing = true;
+  environment.cancel();
   movie.stop();
   const id = ++request;
   cancelImport?.();
@@ -400,7 +406,7 @@ function beginImport() {
   cancelImport = null;
   return id;
 }
-async function loadFile(file, cell, state) {
+async function loadFile(file, cell, state, project) {
   const id = beginImport();
   ready("Opening layout");
   $("notice").hidden = true;
@@ -424,10 +430,20 @@ async function loadFile(file, cell, state) {
       worker.postMessage({ buffer, cell }, [buffer]);
     });
     if (id === request) {
+      if (state) await prepareSkies(state, id);
+      if (id !== request) return;
       await movie.stop();
       if (id !== request) return;
+      const sameDocument = currentFile === file;
       install(result, file, cell !== undefined);
       if (state) restoreScene(state);
+      if (project) signals.restoreProject(project.signalSession);
+      importing = false;
+      if (!sameDocument) {
+        projects.activate(project);
+        edits.reset();
+      } else edits.record();
+      return true;
     }
   } catch (error) {
     if (id === request) {
@@ -437,6 +453,7 @@ async function loadFile(file, cell, state) {
   } finally {
     clearTimeout(timeout);
     if (id === request) {
+      importing = false;
       reader?.terminate();
       reader = null;
       cancelImport = null;
@@ -449,12 +466,16 @@ async function demo(cell, state) {
     const response = await fetch("./assets/prism_core.gds");
     if (!response.ok) throw new Error("Could not load the demo layout.");
     const blob = await response.blob();
-    if (request === id) await loadFile({ name: "prism_core.gds", size: blob.size, sample: true, arrayBuffer: () => blob.arrayBuffer() }, cell, state);
+    const file = new File([blob], "prism_core.gds");
+    file.sample = true;
+    if (request === id) return await loadFile(file, cell, state);
   } catch (error) {
     if (request === id) {
       notice(error.message);
       ready("Demo unavailable");
     }
+  } finally {
+    if (id === request) importing = false;
   }
 }
 $("open").onclick = () => $("file").click();
@@ -865,6 +886,7 @@ window.addEventListener("drop", (e) => {
   e.preventDefault();
   dragDepth = 0;
   $("drop-overlay").hidden = true;
+  if ($("project-dialog").open) return;
   const file = e.dataTransfer.files[0];
   if (file) loadFile(file);
 });
@@ -978,6 +1000,7 @@ function showAppearance(s) {
 }
 const inRange = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 function restoreScene(s) {
+  if (["auto", "cpu"].includes(s.traceDevice)) $("trace-device").value = vp.traceDevice = s.traceDevice;
   const appearance = readAppearance(s, captureAppearance());
   if (inRange(s.spacing, 0, 100)) vp.setSpacing(s.spacing);
   if ([4, 16, 64, 256].includes(s.samples)) $("samples").value = vp.samples = s.samples;
@@ -1079,12 +1102,115 @@ $("copy-view").onclick = async () => {
     $("share-status").textContent = "Link selected. Use your browser’s Copy command.";
   }
 };
+function prepareSkies(state, id) {
+  const skies = new Map();
+  const keys = Array.isArray(state.movie?.keys) ? state.movie.keys : [];
+  for (const scene of [state, ...keys.map((key) => key?.scene)]) {
+    if (readEnvironment(scene, readEnvironment(state)) !== "ocean") continue;
+    const saved = scene?.sky ?? state.sky;
+    const sky = sharedSky(...(Array.isArray(saved) ? saved.slice(0, 3) : []));
+    if (!vp.panoramas?.get(skyKey(sky))?.data) skies.set(skyKey(sky), sky);
+  }
+  const unique = [...skies.values()];
+  if (!unique.length) return;
+  return (async () => {
+    for (let i = 0; i < unique.length && request === id; i += 2) await Promise.all(unique.slice(i, i + 2).map((sky) => vp.prepareOcean(sky)));
+  })();
+}
+function editingState() {
+  const s = sceneState();
+  s.traceDevice = vp.traceDevice;
+  return s;
+}
+function historySnapshot() {
+  if (!currentFile || importing || vp.movieActive || exporting) return null;
+  const s = editingState();
+  delete s.signals;
+  // A running scan and a resized viewport must not create edits.
+  s.scan.phase = vp.phase;
+  const scale = vp.fitDistance(1) / vp.fitDistance(s.aspect);
+  s.aspect = 1;
+  s.position = s.position.map((v, i) => Number((s.target[i] + (v - s.target[i]) * scale).toFixed(10)));
+  s.target = s.target.map((v) => Number(v.toFixed(10)));
+  return JSON.stringify(s);
+}
+async function restoreEdit(state, previous) {
+  const id = request;
+  environment.cancel();
+  const cellChange = state.cell !== currentCell;
+  const waiting = cellChange ? loadFile(currentFile, state.cell, state) : prepareSkies(state, id);
+  if (waiting) {
+    const controls = document.querySelectorAll(".workspace, .topbar, #movie-options, #drawing-menu, #ground-menu");
+    for (const panel of controls) panel.inert = true;
+    try {
+      if (cellChange) return await waiting;
+      await waiting;
+      if (id !== request) return false;
+    } finally {
+      for (const panel of controls) panel.inert = false;
+    }
+  }
+  const { movie: shot, ...visual } = state;
+  const { movie: previousShot, ...previousVisual } = previous;
+  if (JSON.stringify(visual) === JSON.stringify(previousVisual)) {
+    movie.restore(shot);
+    frameGuide.update();
+  } else restoreScene(state);
+  return true;
+}
+const edits = editHistory(historySnapshot, restoreEdit, (undo, redo) => {
+  $("undo").disabled = !undo;
+  $("redo").disabled = !redo;
+});
+async function travel(direction) {
+  if (importing || vp.movieActive || exporting) return;
+  try {
+    await edits.step(direction);
+  } catch (error) {
+    notice("Could not restore the edit. " + error.message);
+  }
+}
+$("undo").onclick = () => travel(-1);
+$("redo").onclick = () => travel(1);
+bindEditHistory(edits.record, travel);
+async function openProject(project) {
+  const file = project.file;
+  file.sample = project.sample;
+  file.modelURL = project.source;
+  file.hostedCopy = project.hostedCopy;
+  if (!(await loadFile(file, project.scene.cell, project.scene, project)))
+    throw new Error("Could not open the saved layout. " + $("notice").textContent);
+}
+const projects = projectLibrary({
+  open: openProject,
+  filename: () => (importing || vp.movieActive || exporting ? null : currentFile?.name),
+  capture() {
+    if (!currentFile || importing || vp.movieActive || exporting || environment.pending())
+      throw new Error("Wait for the scene to finish loading, then save again.");
+    return {
+      file: currentFile,
+      source: currentFile.modelURL,
+      hostedCopy: currentFile.hostedCopy,
+      sample: !!currentFile.sample,
+      scene: editingState(),
+      signalSession: signals.projectState(),
+    };
+  },
+  notice,
+});
 async function openInitial() {
   const id = beginImport(),
     url = new URL(location.href);
   try {
     await movie.stop();
     if (request !== id) return;
+    if (url.searchParams.has("project")) {
+      const project = await readProject(url.searchParams.get("project"));
+      if (request !== id) return;
+      if (!project) throw new Error("This project is no longer saved in this browser. Open another project or layout.");
+      await openProject(project);
+      return;
+    }
     const { state, file: linkedFile } = await readView(url);
     const file =
       linkedFile ??
@@ -1112,27 +1238,14 @@ async function openInitial() {
       vp.setDisplay(vp.exposure, vp.denoise, readEffect(url.searchParams.get("effect")), readHeatmap(url.searchParams.get("heatmap")));
       updateSceneInputs();
     }
-    if (state) {
-      const scenes = [state, ...(Array.isArray(state.movie?.keys) ? state.movie.keys.map((k) => k?.scene) : [])];
-      const skies = new Map();
-      for (const scene of scenes) {
-        if (readEnvironment(scene, env) !== "ocean") continue;
-        const savedSky = scene?.sky ?? state.sky;
-        const sky = sharedSky(...(Array.isArray(savedSky) ? savedSky.slice(0, 3) : []));
-        skies.set(skyKey(sky), sky);
-      }
-      const unique = [...skies.values()];
-      for (let i = 0; i < unique.length && request === id; i += 2) await Promise.all(unique.slice(i, i + 2).map((sky) => vp.prepareOcean(sky)));
-      if (request !== id) return;
-    }
     if (!state) {
       vp.setCut({ ...defaultCut, enabled: url.searchParams.get("cut") === "1" });
       vp.setFinish({ ...defaultFinish, allMetals: url.searchParams.get("film") === "1" });
       vp.setScan({ ...defaultScan, enabled: url.searchParams.get("scan") === "1" }, 0.32);
       syncLighting();
     }
-    if (file) await loadFile(file, state?.cell, state);
-    else await demo(state?.cell, state);
+    const opened = file ? await loadFile(file, state?.cell, state) : await demo(state?.cell, state);
+    if (!opened) return;
     if (!state && url.searchParams.get("color") === "pe" && !$("pe-option").disabled && (file ? currentFile === file : currentFile?.sample)) {
       $("color-mode").value = "pe";
       updateColorMode();
@@ -1148,11 +1261,17 @@ async function openInitial() {
     }
     if (!state && vp.cut.enabled && url.searchParams.get("focus") === "via" && currentFile && (file ? currentFile === file : currentFile.sample))
       focusVia();
+    if (file ? currentFile === file : currentFile?.sample) edits.reset();
   } catch (error) {
     if (id === request) {
-      notice("Could not open shared view. " + (error instanceof TypeError ? "Check that the layout URL allows browser access." : error.message));
-      ready("Shared view unavailable");
+      notice(
+        (url.searchParams.has("project") ? "Could not open project. " : "Could not open shared view. ") +
+          (error instanceof TypeError ? "Check that the layout URL allows browser access." : error.message)
+      );
+      ready(url.searchParams.has("project") ? "Project unavailable" : "Shared view unavailable");
     }
+  } finally {
+    if (request === id) importing = false;
   }
 }
 updateSceneInputs();

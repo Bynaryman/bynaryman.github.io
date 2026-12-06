@@ -191,6 +191,8 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       effects: ids.filter((id) => $("shot-" + id).checked),
       sunSpeed: Number($("shot-sun-speed").value),
       keys: [...keys],
+      selectedKey: list.selectedIndex,
+      automaticTurntable,
       duration: Number($("shot-duration").value),
       size: Number($("shot-size").value),
       fps: Number($("movie-fps").value),
@@ -247,7 +249,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
     sync();
   }
   function restore(value, appearance = captureAppearance()) {
-    automaticTurntable = !value;
+    automaticTurntable = typeof value?.automaticTurntable === "boolean" ? value.automaticTurntable : !value;
     const s = readShot(value, vp.spacing, appearance);
     for (const id of ids) $("shot-" + id).checked = s.effects.includes(id);
     setSunSpeed(s.sunSpeed);
@@ -259,7 +261,12 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
     rendererChoice = s.renderer;
     $("movie-samples").value = s.samples;
     $("movie-denoise").checked = s.denoise;
-    showKeys(keys.length ? 0 : -1);
+    const index = value?.selectedKey;
+    showKeys(Number.isInteger(index) && index >= 0 && index < keys.length ? index : keys.length ? 0 : -1);
+    if (options.open) {
+      $("movie-renderer").value = !vp.renderer ? "trace" : rendererChoice ?? (vp.trace ? "trace" : "preview");
+      exportFields();
+    }
   }
   function exportFields() {
     const trace = $("movie-renderer").value === "trace";

@@ -591,6 +591,15 @@ export function signalPanel(vp, showRange) {
       select("off");
     },
     select,
+    projectState() {
+      return { mode, file: loadedFile, time: replay ? Number($("vcd-time").value) : expectedTime, visible: $("signal-visible").checked };
+    },
+    restoreProject(session) {
+      if (!session) return;
+      loadedFile = session.file;
+      $("signal-visible").checked = session.visible !== false;
+      select(session.mode, session.time);
+    },
     shareNote() {
       return mode === "live"
         ? " The live circuit opens at reset."

@@ -1025,6 +1025,7 @@ select {
 }
 
 #movie-options,
+#project-dialog,
 #share-dialog,
 #movie-dialog,
 #export-dialog {
@@ -1037,12 +1038,14 @@ select {
 }
 #movie-options::backdrop,
 #movie-dialog::backdrop,
+#project-dialog::backdrop,
 #share-dialog::backdrop,
 #export-dialog::backdrop {
   background: rgb(12 17 30 / 45%);
 }
 #movie-options h2,
 #movie-dialog h2,
+#project-dialog h2,
 #share-dialog h2,
 #export-dialog h2 {
   font: normal 1.85rem var(--display);
@@ -1063,6 +1066,7 @@ select {
   display: none;
 }
 @media (max-width: 460px) {
+  #projects span,
   #share span {
     display: none;
   }
@@ -1689,4 +1693,22 @@ html:not([data-inspector="advanced"]) .advanced-only {
   display: block;
   width: 100%;
   height: 20px;
+}
+
+.history-actions,
+.project-actions {
+  display: flex;
+  gap: 4px;
+}
+#project-library,
+.project-actions {
+  margin-top: 12px;
+}
+#project-status:empty {
+  display: none;
+}
+@media (max-width: 560px) {
+  #projects span {
+    display: none;
+  }
 }
