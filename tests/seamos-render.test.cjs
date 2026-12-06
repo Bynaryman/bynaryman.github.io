@@ -993,3 +993,50 @@ test("fitted pen sizes come from the mask footprint and neighboring placed polyg
   assert.equal(legacy.fitPen, false);
   assert.equal(legacy.varyPen, false);
 });
+
+test("scene history groups repeated states, preserves movie edits and resets safely during a pending restore", async () => {
+  const { editHistory } = await import("../apps/seamos/edit-history.js");
+  let scene = { keys: [] },
+    buttons,
+    resume;
+  const history = editHistory(
+    () => JSON.stringify(scene),
+    async (target) => {
+      if (resume === null)
+        return new Promise((resolve) => {
+          resume = resolve;
+        });
+      scene = target;
+      return true;
+    },
+    (undo, redo) => {
+      buttons = [undo, redo];
+    }
+  );
+  history.reset();
+  scene.keys.push({ spacing: 10 });
+  history.record();
+  scene.keys[0].spacing = 75;
+  history.record();
+  history.record();
+  await history.step(-1);
+  assert.deepEqual(scene.keys, [{ spacing: 10 }]);
+  assert.deepEqual(buttons, [true, true]);
+  await history.step(1);
+  assert.equal(scene.keys[0].spacing, 75);
+  await history.step(-1);
+  scene.keys.push({ spacing: 25 });
+  history.record();
+  assert.deepEqual(buttons, [true, false]);
+  resume = null;
+  const uncompleted = history.step(-1);
+  scene = { keys: [] };
+  history.reset();
+  resume(false);
+  await uncompleted;
+  assert.deepEqual(buttons, [false, false]);
+  scene.keys.push({ spacing: 50 });
+  history.record();
+  await history.step(-1);
+  assert.deepEqual(scene.keys, []);
+});

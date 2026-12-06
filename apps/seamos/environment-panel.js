@@ -3,7 +3,7 @@ import { atmosphere, randomSky, randomWater, seas, sharedSky, skies, skyKey, wat
 import { cubeFinishes } from "./enclosure.js";
 import { Color } from "./lib/graphics.js";
 
-export function environmentPanel(vp, movie, notice, showRange) {
+export function environmentPanel(vp, movie, notice, showRange, recordEdit) {
   const $ = (id) => document.getElementById(id);
   const amounts = ["low", "high", "haze", "night", "stars"];
   let revision = 0,
@@ -87,6 +87,7 @@ export function environmentPanel(vp, movie, notice, showRange) {
         cancel();
         show();
         trim();
+        recordEdit();
       }
     }
   }
@@ -124,5 +125,5 @@ export function environmentPanel(vp, movie, notice, showRange) {
   $("cube-finish").onchange = (e) => cube({ finish: e.target.value, tint: cubeFinishes[e.target.value].color });
   $("cube-tint").oninput = (e) => cube({ tint: e.target.value });
   for (const k of ["size", "caustics"]) $("cube-" + k).oninput = (e) => cube({ [k]: Number(e.target.value) / 100 });
-  return { show, choose, cancel };
+  return { show, choose, cancel, pending: () => !!pending };
 }
