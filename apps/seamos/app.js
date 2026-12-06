@@ -23,6 +23,7 @@ import { layoutByteLimit, readView, remoteFile, viewLink } from "./share-view.js
 import { logicType } from "./logic-types.js";
 import { colorLayout, shuffleColorOffset } from "./cell-colors.js";
 import { Viewport } from "./viewport.js";
+import { openRecording, placementPlayer } from "./placement-recording.js";
 
 const $ = (id) => document.getElementById(id);
 const fmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
@@ -50,10 +51,16 @@ const vp = new Viewport($("scene"), $("traced"), (message, failed) => {
   }
 });
 const signals = signalPanel(vp, showRange);
+const placement = placementPlayer(
+  (delta, units) => vp.setPlacement(delta, units),
+  () => !!(vp.movieActive || exporting),
+  notice
+);
 const syncDrawing = drawingControls(vp, showRange);
 const syncProfiles = profileControls(vp, showRange);
 const frameGuide = exportFrameGuide(vp, () => imageDimensions($("export-dialog").open ? $("export-renderer").value === "trace" : !!vp.trace));
 const movie = moviePanel(vp, {
+  placement,
   filename: () => currentFile?.name.replace(/\.[^.]+$/, "") || "layout",
   notice,
   selectMovieFrame: () => frameGuide.select("movie"),
@@ -397,6 +404,7 @@ function install(mesh, file, cellChange) {
 }
 function beginImport() {
   importing = true;
+  placement.pause();
   environment.cancel();
   movie.stop();
   const id = ++request;
@@ -412,8 +420,9 @@ async function loadFile(file, cell, state, project) {
   $("notice").hidden = true;
   let timeout;
   try {
-    if (file.size > layoutByteLimit) throw new Error("Choose a layout file of 64 MiB or less.");
-    const buffer = await file.arrayBuffer();
+    const sequence = await openRecording(file);
+    if (!sequence && file.size > layoutByteLimit) throw new Error("Choose a layout file of 64 MiB or less.");
+    const buffer = await (sequence?.layout ?? file).arrayBuffer();
     if (id !== request) return;
     const worker = new Worker(new URL("./layout-worker.js", import.meta.url), { type: "module" });
     reader = worker;
@@ -427,7 +436,7 @@ async function loadFile(file, cell, state, project) {
         else resolve(data);
       };
       worker.onerror = () => reject(new Error("The layout reader could not complete this file."));
-      worker.postMessage({ buffer, cell }, [buffer]);
+      worker.postMessage({ buffer, cell, recording: sequence && { top: sequence.top, count: sequence.count } }, [buffer]);
     });
     if (id === request) {
       if (state) await prepareSkies(state, id);
@@ -436,6 +445,17 @@ async function loadFile(file, cell, state, project) {
       if (id !== request) return;
       const sameDocument = currentFile === file;
       install(result, file, cell !== undefined);
+      const active = result.name === sequence?.top ? sequence : null;
+      await placement.install(active, state?.placementFrame);
+      if (id !== request) return;
+      if (active) {
+        switchTab("motion");
+        $("file-type").textContent = "GDS sequence";
+        if (!state) {
+          vp.setView("top");
+          $("view").value = "top";
+        }
+      }
       if (state) restoreScene(state);
       if (project) signals.restoreProject(project.signalSession);
       importing = false;
@@ -796,6 +816,7 @@ function exportFields() {
   showRange("export-quality", $("export-quality").value + "%");
 }
 $("export").onclick = () => {
+  placement.pause();
   $("export-renderer").value = vp.trace ? "trace" : "preview";
   $("export-renderer").options[0].disabled = !vp.renderer;
   $("export-samples").value = vp.samples;
@@ -924,6 +945,7 @@ function sceneState() {
     filename: currentFile.name,
     cell: currentCell,
     movie: movie.state(),
+    placementFrame: placement.frame,
     signals: signals.shared(),
     spacing: vp.spacing,
     trace: !!vp.trace,
@@ -1048,9 +1070,12 @@ async function prepareShare() {
     if (address && address !== file.modelURL && address !== file.hostedCopy) {
       const remote = await remoteFile(address);
       if (remote.size !== file.size) throw new Error("The hosted file differs from the open layout.");
-      const a = new Uint8Array(await remote.arrayBuffer()),
-        b = new Uint8Array(await file.arrayBuffer());
-      if (!a.every((v, i) => v === b[i])) throw new Error("The hosted file differs from the open layout.");
+      const chunk = 1024 * 1024;
+      for (let offset = 0; offset < file.size; offset += chunk) {
+        if (ticket !== shareRequest) return;
+        const [a, b] = await Promise.all([remote, file].map(async (blob) => new Uint8Array(await blob.slice(offset, offset + chunk).arrayBuffer())));
+        if (!a.every((v, i) => v === b[i])) throw new Error("The hosted file differs from the open layout.");
+      }
     }
     const url = await viewLink(location.href, state, file, address);
     if (ticket !== shareRequest) return;
@@ -1069,6 +1094,7 @@ async function prepareShare() {
   }
 }
 $("share").onclick = () => {
+  placement.pause();
   const local = !currentFile.sample && !currentFile.modelURL;
   $("hosted-source").hidden = !local;
   $("hosted-url").value = currentFile.modelURL || currentFile.hostedCopy || "";
@@ -1126,6 +1152,7 @@ function historySnapshot() {
   if (!currentFile || importing || vp.movieActive || exporting) return null;
   const s = editingState();
   delete s.signals;
+  delete s.placementFrame;
   // A running scan and a resized viewport must not create edits.
   s.scan.phase = vp.phase;
   const scale = vp.fitDistance(1) / vp.fitDistance(s.aspect);

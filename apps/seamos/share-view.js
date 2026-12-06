@@ -2,7 +2,7 @@
 export const layoutByteLimit = 64 * 1024 * 1024;
 const linkLimit = 1900000;
 const settingsByteLimit = 1024 * 1024;
-const longLink = "This layout is too large to put in a link. Enter a hosted GDS or OASIS URL.";
+const longLink = "This layout is too large to put in a link. Enter a URL for a hosted copy of the file.";
 const invalid = "This SeaMOS view link is invalid or incomplete.";
 
 export function modelURL(value) {
@@ -35,12 +35,14 @@ export async function remoteFile(source) {
   const url = modelURL(source);
   const r = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
   if (!r.ok) throw new Error("Could not open the layout URL (HTTP " + r.status + ").");
-  const error = "Choose a layout file of 64 MiB or less.";
-  if (+r.headers.get("Content-Length") > layoutByteLimit) {
+  const sequence = /\.gdsseq$/i.test(new URL(url).pathname);
+  const limit = sequence ? 1024 ** 3 : layoutByteLimit;
+  const error = sequence ? "Open recordings larger than 1 GiB from a local file." : "Choose a layout file of 64 MiB or less.";
+  if (+r.headers.get("Content-Length") > limit) {
     await r.body.cancel();
     throw new Error(error);
   }
-  const blob = await boundedBlob(r.body, layoutByteLimit, error);
+  const blob = await boundedBlob(r.body, limit, error);
   const file = new File([blob], new URL(url).pathname.split("/").pop() || "layout");
   file.modelURL = url;
   return file;

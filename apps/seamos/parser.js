@@ -8,7 +8,7 @@ const binaryURL = new URL("./lib/layout-reader.wasm", import.meta.url);
 const maxFileBytes = 64 * 1024 * 1024;
 
 /** Read a selected cell into polygon rings in micrometres. Run inside a worker. */
-export async function readLayout(buffer, cellName, onCells) {
+export async function readLayout(buffer, cellName, onCells, recording) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   if (bytes.length > maxFileBytes) throw new Error("Choose a layout file smaller than 64 MiB.");
   const oasis = decoder.decode(bytes.subarray(0, 13)) === "%SEMI-OASIS\r\n";
@@ -20,11 +20,18 @@ export async function readLayout(buffer, cellName, onCells) {
   const wasi = new WASI([], [], [new Fd(), output, output, directory]);
   let groups = new Map();
   const templates = new Map();
-  let api, branch, type;
+  let api,
+    branch,
+    type,
+    trackMotion,
+    depthNow,
+    ordinal = 0;
   const cellIds = new Map(),
     kinds = [],
     logicAtDepth = [];
   function enterCell(address, depth) {
+    depthNow = depth;
+    if (trackMotion && depth > 1) throw new Error("Recorded cells must be direct references in the top cell.");
     const id = cellIds.get(address);
     if (depth <= 1) branch = id;
     type = kinds[id] || (depth ? logicAtDepth[depth - 1] : 0);
@@ -34,6 +41,10 @@ export async function readLayout(buffer, cellName, onCells) {
     const id = cellIds.get(address);
     if (!templates.has(id)) templates.set(id, { layers: new Map(), placements: [] });
     const template = templates.get(id);
+    if (trackMotion) {
+      if (depthNow !== 1) throw new Error("The recording top cell must contain only references.");
+      (template.motionIds ??= []).push(ordinal++);
+    }
     template.placements.push(a, b, c, d, x, y, branch, type);
     groups = template.layers;
   }
@@ -79,17 +90,21 @@ export async function readLayout(buffer, cellName, onCells) {
     const top = new Set(roots);
     const cells = roots.concat(all.filter((name) => !top.has(name) && name !== "$$$CONTEXT_INFO$$$").sort());
     onCells?.(cells, roots);
-    const name = cellName ?? cells[0];
+    if (recording && !roots.includes(recording.top)) throw new Error("The recording top cell is missing.");
+    const name = cellName ?? recording?.top ?? cells[0];
     if (!cells.includes(name)) throw new Error("The selected cell is unavailable.");
     const index = all.indexOf(name);
     const checkPE = name === "tt_um_mmalpha" && all.some((n) => n.startsWith("sky130_fd_sc_hd__"));
-    const error = checkPE ? 0 : api.read_cell(index);
-    if (checkPE || (error && /expands beyond/.test(stringAt(error)))) {
+    trackMotion = recording?.top === name;
+    const error = checkPE || trackMotion ? 0 : api.read_cell(index);
+    if (checkPE || trackMotion || (error && /expands beyond/.test(stringAt(error)))) {
       groups.clear();
       check(api.read_shared_cell(index));
+      if (trackMotion && ordinal !== recording.count) throw new Error("The recorded instance count differs from the layout.");
       const peMapped = checkPE && (await assignProcessingElements(templates, all).catch(() => false));
       const parts = Array.from(templates.values(), (t) => ({
         pe: t.pe,
+        motionIds: t.motionIds,
         layers: Array.from(t.layers.values()),
         placements: new Float64Array(t.placements),
       }));

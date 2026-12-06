@@ -16,10 +16,10 @@
       <div class="breadcrumb"><a href="../">Apps</a><span aria-hidden="true">/</span>Chip layout viewer</div>
       <div class="header-actions">
         <button id="appearance" class="icon-button" aria-label="Dark appearance" aria-pressed="false"><i data-icon="theme"></i></button>
-        <button id="open" class="button" aria-label="Open layout" title="Open a GDSII (.gds) or OASIS (.oas) file">
+        <button id="open" class="button" aria-label="Open layout" title="Open GDSII, OASIS or a SeaMOS placement recording (.gdsseq)">
           <i data-icon="folder"></i><span>Open layout</span>
         </button>
-        <input hidden type="file" id="file" accept=".gds,.gdsii,.gds2,.oas,.oasis" />
+        <input hidden type="file" id="file" accept=".gds,.gdsii,.gds2,.oas,.oasis,.gdsseq" />
         <button id="projects" class="button" aria-label="Projects" title="Save or open a project" aria-haspopup="dialog">
           <i data-icon="save"></i><span>Projects</span>
         </button>
@@ -587,6 +587,22 @@
           </details>
         </div>
         <div id="motion-panel" role="tabpanel" aria-labelledby="motion-tab" hidden>
+          <details class="inspector-section fold" id="placement-recording" open hidden>
+            <summary>Placement recording</summary>
+            <div class="range-row">
+              <label for="placement-frame">Playhead</label><output id="placement-label" for="placement-frame"></output>
+              <input type="range" id="placement-frame" min="0" step="1" value="0" />
+            </div>
+            <div class="key-actions">
+              <button id="placement-play" class="button" aria-pressed="false">Play</button>
+              <select id="placement-rate" aria-label="Placement playback speed">
+                <option value="4">4 iterations/s</option>
+                <option value="12" selected>12 iterations/s</option>
+                <option value="30">30 iterations/s</option>
+                <option value="60">60 iterations/s</option>
+              </select>
+            </div>
+          </details>
           <details class="inspector-section fold" id="motion-settings" open>
             <summary id="motion-heading">Animate</summary>
             <fieldset id="motion-effects" aria-labelledby="motion-heading">
@@ -595,6 +611,7 @@
               <label><input type="checkbox" role="switch" id="shot-sea" />Ocean swell · Bryce</label>
               <label><input type="checkbox" role="switch" id="shot-slice" />Follow the slice</label>
               <label id="shot-signals-row" hidden><input type="checkbox" role="switch" id="shot-signals" />Replay signal trace</label>
+              <label id="shot-placement-row" hidden><input type="checkbox" role="switch" id="shot-placement" disabled />Replay placement</label>
               <label><input type="checkbox" role="switch" id="shot-keys" />Scene keyframes</label>
             </fieldset>
             <div class="range-row">
