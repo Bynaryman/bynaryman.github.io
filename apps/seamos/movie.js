@@ -10,7 +10,7 @@ import { scanPhase } from "./surface-effects.js";
 
 const turn = 2 * Math.PI;
 const up = new Vector3(0, 1, 0);
-const ids = ["orbit", "sun", "sea", "slice", "keys", "signals"];
+const ids = ["orbit", "sun", "sea", "slice", "keys", "signals", "placement"];
 const $ = (id) => document.getElementById(id);
 
 function captureKey(vp) {
@@ -103,10 +103,12 @@ function previewTimeline(duration, fps, draw, signal) {
   time.max = count - 1;
   time.value = 0;
   toggle.textContent = "Pause";
-  function display() {
+  let drawRequest = 0;
+  async function display() {
     const i = Math.min(count - 1, Math.floor(seconds * fps + 1e-7));
+    const request = ++drawRequest;
     if (i !== lastFrame) {
-      draw(i, count);
+      if ((await draw(i, count)) === false || request !== drawRequest || signal.aborted) return;
       lastFrame = i;
     }
     time.value = i;
@@ -115,7 +117,17 @@ function previewTimeline(duration, fps, draw, signal) {
     $("movie-status").textContent = (playing ? "Playing" : "Paused") + " · " + label + " / " + duration + " s";
   }
   return new Promise((resolve, reject) => {
+    let clock = 0,
+      finished = false;
+    function schedule() {
+      const version = clock;
+      frame = requestAnimationFrame((now) => tick(now, version));
+    }
     function finish(error) {
+      if (finished) return;
+      finished = true;
+      clock++;
+      drawRequest++;
       cancelAnimationFrame(frame);
       time.oninput = toggle.onclick = null;
       signal.removeEventListener("abort", cancel);
@@ -123,17 +135,20 @@ function previewTimeline(duration, fps, draw, signal) {
       else resolve();
     }
     const cancel = () => finish(signal.reason);
-    function tick(now) {
+    async function tick(now, version) {
       try {
+        if (version !== clock) return;
         seconds = Math.min(duration, Math.max(0, (now - start) / 1000));
-        display();
+        await display();
+        if (!playing || signal.aborted || version !== clock) return;
         if (seconds >= duration) finish();
-        else frame = requestAnimationFrame(tick);
+        else schedule();
       } catch (error) {
         finish(error);
       }
     }
     function pause() {
+      clock++;
       cancelAnimationFrame(frame);
       playing = false;
       toggle.textContent = "Play";
@@ -142,7 +157,7 @@ function previewTimeline(duration, fps, draw, signal) {
       try {
         pause();
         seconds = Number(time.value) / fps;
-        display();
+        display().catch(finish);
       } catch (error) {
         finish(error);
       }
@@ -150,21 +165,21 @@ function previewTimeline(duration, fps, draw, signal) {
     toggle.onclick = () => {
       if (playing) {
         pause();
-        display();
+        display().catch(finish);
         return;
       }
       if (lastFrame === count - 1) seconds = 0;
       playing = true;
       toggle.textContent = "Pause";
       start = performance.now() - seconds * 1000;
-      frame = requestAnimationFrame(tick);
+      schedule();
     };
     signal.addEventListener("abort", cancel, { once: true });
-    frame = requestAnimationFrame(tick);
+    schedule();
   });
 }
 
-export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppearance, applyAppearance, showAppearance }) {
+export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppearance, applyAppearance, showAppearance, placement }) {
   const dialog = $("movie-dialog"),
     options = $("movie-options"),
     canvas = $("movie-frame"),
@@ -299,6 +314,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
     const effects = new Set(shot.effects);
     if ($("shot-sea").disabled) effects.delete("sea");
     if ($("shot-signals").disabled) effects.delete("signals");
+    if ($("shot-placement").disabled) effects.delete("placement");
     if (effects.has("keys") && keys.length < 2) return;
     const control = new AbortController(),
       signal = control.signal;
@@ -313,6 +329,8 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       r = vp.renderer,
       ratio = r?.getPixelRatio(),
       aspect = vp.camera.aspect;
+    placement.pause();
+    const placementMovie = effects.has("placement") && placement.movie();
     let signalMovie;
     let worker, encoder, blob, sentColors, sentSky;
     try {
@@ -408,6 +426,7 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
         }
         const count = Math.round(shot.duration * shot.fps);
         for (let i = 0; i < count; i++) {
+          if (placementMovie) await placementMovie.show(i / (count - 1), signal);
           signal.throwIfAborted();
           const motion = pose(i / (count - 1), i / count, i / shot.fps);
           const label = (shapeEffect(vp.effect) ? "Drawing geometry for" : trace ? "Ray tracing" : "Rendering") + " frame " + (i + 1) + " / " + count;
@@ -448,7 +467,9 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
         await previewTimeline(
           shot.duration,
           shot.fps,
-          (i, count) => {
+          async (i, count) => {
+            if (placementMovie && !(await placementMovie.show(i / (count - 1), signal))) return false;
+            if (signal.aborted) return false;
             pose(i / (count - 1), i / count, i / shot.fps);
             preview();
           },
@@ -463,6 +484,13 @@ export function moviePanel(vp, { filename, notice, selectMovieFrame, captureAppe
       try {
         await encoder?.close();
       } finally {
+        if (placementMovie) {
+          try {
+            await placementMovie.restore();
+          } catch (error) {
+            notice(error.message);
+          }
+        }
         signalMovie?.restore();
         if (keyed) applyAppearance(initial.scene);
         else if (effects.has("slice")) vp.setCut(cut);

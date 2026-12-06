@@ -302,6 +302,7 @@ export class Viewport {
       mesh.material.dispose();
     }
     this.layers = layers;
+    this.motionGroups = new Map();
     this.sharedLayout = layers.some((l) => l.parts);
     this.vertexColors = [];
     this.meshes = layers.map((layer, layerIndex) => {
@@ -351,28 +352,42 @@ export class Viewport {
         for (const [partIndex, part] of layer.parts.entries()) {
           const transforms = part.placements;
           const child = new T.InstancedMesh(makeGeometry(part, partIndex), material, transforms.length / 8);
-          const matrix = new T.Matrix4();
-          for (let i = 0; i < transforms.length; i += 8) {
-            matrix.set(
-              transforms[i],
-              0,
-              transforms[i + 2],
-              transforms[i + 4],
-              0,
-              1,
-              0,
-              0,
-              transforms[i + 1],
-              0,
-              transforms[i + 3],
-              transforms[i + 5],
-              0,
-              0,
-              0,
-              1
-            );
-            child.setMatrixAt(i / 8, matrix);
+          const shared = this.motionGroups.get(transforms);
+          if (shared) child.instanceMatrix = shared.attribute;
+          else {
+            const matrix = new T.Matrix4();
+            for (let i = 0; i < transforms.length; i += 8) {
+              matrix.set(
+                transforms[i],
+                0,
+                transforms[i + 2],
+                transforms[i + 4],
+                0,
+                1,
+                0,
+                0,
+                transforms[i + 1],
+                0,
+                transforms[i + 3],
+                transforms[i + 5],
+                0,
+                0,
+                0,
+                1
+              );
+              child.setMatrixAt(i / 8, matrix);
+            }
+            if (part.motionIds) {
+              const origin = new Float32Array(child.count * 2);
+              for (let i = 0; i < child.count; i++) {
+                origin[2 * i] = transforms[8 * i + 4];
+                origin[2 * i + 1] = transforms[8 * i + 5];
+              }
+              if (this.renderer) child.instanceMatrix.setUsage(this.renderer.getContext().DYNAMIC_DRAW);
+              this.motionGroups.set(transforms, { attribute: child.instanceMatrix, ids: part.motionIds, origin });
+            }
           }
+          if (part.motionIds) child.frustumCulled = false;
           child.userData.surfaceCount = part.surfaceCount;
           child.receiveShadow = true;
           mesh.add(child);
@@ -387,6 +402,22 @@ export class Viewport {
     if (activeProfile(this.profile)) this.setProfile(this.profile, true);
     this.apply();
     this.setView(this.environment === "ocean" ? "horizon" : "perspective");
+  }
+  setPlacement(deltas, unitsPerMicron) {
+    const scale = this.worldPerMicron / unitsPerMicron;
+    for (const [transforms, { attribute, ids, origin }] of this.motionGroups) {
+      for (let i = 0; i < ids.length; i++) {
+        const row = 2 * ids[i];
+        const x = origin[2 * i] + deltas[row] * scale,
+          z = origin[2 * i + 1] - deltas[row + 1] * scale;
+        transforms[8 * i + 4] = attribute.array[16 * i + 12] = x;
+        transforms[8 * i + 5] = attribute.array[16 * i + 14] = z;
+      }
+      attribute.needsUpdate = true;
+    }
+    this.geometryVersion++;
+    this.capsDirty = true;
+    this.update();
   }
   setColors(colors) {
     this.vertexColors = colors;

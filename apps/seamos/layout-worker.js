@@ -165,6 +165,7 @@ function meshShared(layout) {
     const regular = [],
       mirrored = [];
     const owners = [[], []];
+    const motionGroups = [[], []];
     const cx = (t.box.left + t.box.right) / 2,
       cy = (t.box.bottom + t.box.top) / 2;
     for (let i = 0; i < t.placements.length; i += 8) {
@@ -172,6 +173,7 @@ function meshShared(layout) {
       const flip = a * d - b * c < 0,
         sign = flip ? -1 : 1;
       if (t.pe) owners[Number(flip)].push(t.pe[i / 8]);
+      if (t.motionIds) motionGroups[Number(flip)].push(t.motionIds[i / 8]);
       if (t.pe?.[i / 8]) {
         const xMid = (a * cx + c * cy + x - left - width / 2) * scale,
           zMid = -(b * cx + d * cy + y - bottom - height / 2) * scale;
@@ -191,6 +193,7 @@ function meshShared(layout) {
       );
     }
     const pe = owners.map((ids) => (ids.length ? new Uint8Array(ids) : undefined));
+    const motionIds = motionGroups.map((ids) => (ids.length ? new Uint32Array(ids) : undefined));
     const groups = [new Float32Array(regular), new Float32Array(mirrored)];
     for (const source of meshLayout(t, { ...t.box, scale }).layers) {
       // Put upper faces first so a distant preview can skip subpixel walls.
@@ -220,7 +223,7 @@ function meshShared(layout) {
           for (let i = 0; i < positions.length; i += 3) positions[i] *= -1;
           for (let i = 0; i < indices.length; i += 3) [indices[i], indices[i + 1]] = [indices[i + 1], indices[i]];
         }
-        layer.parts.push({ positions, indices, placements, pe: pe[flip], spans: source.spans, surfaceCount });
+        layer.parts.push({ positions, indices, placements, pe: pe[flip], motionIds: motionIds[flip], spans: source.spans, surfaceCount });
         layer.count += (source.count * placements.length) / 8;
       }
     }
@@ -240,9 +243,14 @@ function meshShared(layout) {
 }
 self.onmessage = async ({ data }) => {
   try {
-    const layout = await readLayout(data.buffer, data.cell, (cells, roots) => {
-      postMessage({ type: "catalog", cells, roots });
-    });
+    const layout = await readLayout(
+      data.buffer,
+      data.cell,
+      (cells, roots) => {
+        postMessage({ type: "catalog", cells, roots });
+      },
+      data.recording
+    );
     const mesh = layout.templates ? meshShared(layout) : meshLayout(layout);
     mesh.peMapped = !!layout.peMapped;
     // The recording is from the integer submission, distinct from the FP8 placements.
@@ -252,7 +260,8 @@ self.onmessage = async ({ data }) => {
     if (mesh.peRects) buffers.add(mesh.peRects.buffer);
     for (const layer of mesh.layers) {
       for (const part of layer.parts ?? [layer]) {
-        for (const array of [part.positions, part.indices, part.spans, part.placements, part.pe]) if (array) buffers.add(array.buffer);
+        for (const array of [part.positions, part.indices, part.spans, part.placements, part.pe, part.motionIds])
+          if (array) buffers.add(array.buffer);
       }
     }
     postMessage(mesh, [...buffers]);
