@@ -1,6 +1,34 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
+test("ASAP7 cells retain metal thickness in micrometres across die views and hide boundary masks", async () => {
+  const { makeLayers, stackLayers } = await import("../apps/seamos/materials.js");
+  const masks = [100, 19, 21, 20, 31, 235].map((layer) => ({ layer, datatype: 0 }));
+  masks.push({ layer: 19, datatype: 251 });
+  const layers = makeLayers({ cellNames: ["TARAN", "BUFx2_ASAP7_75t_R"], layers: masks }, false);
+  const m1 = layers.find((l) => l.key === "19/0");
+  const via = layers.find((l) => l.key === "21/0");
+  const m2 = layers.find((l) => l.key === "20/0");
+  for (const width of [429.123, 0.27]) {
+    const scale = 10 / width;
+    stackLayers(layers, 0, scale);
+    assert.ok(Math.abs(m1.thickness / scale - 0.036) < 1e-10);
+    assert.ok(Math.abs(m1.y + m1.thickness - via.y) < 1e-10);
+    assert.ok(Math.abs(via.y + via.thickness - m2.y) < 1e-10);
+    const base = m2.y;
+    stackLayers(layers, 100, scale);
+    assert.ok(m2.y > base);
+    assert.ok(Math.abs(m1.thickness / scale - 0.036) < 1e-10);
+  }
+  assert.equal(m1.name, "Metal 1 · 19/0");
+  assert.deepEqual(
+    layers.filter((l) => l.visible).map((l) => l.key),
+    ["19/0", "21/0", "20/0"]
+  );
+  const generic = makeLayers({ cellNames: ["other"], layers: masks }, false);
+  assert.ok(generic.every((l) => l.visible && !l.asap7));
+});
+
 test("scan follows visible stack height and leaves the sky and the original trace untouched", async () => {
   const { stackRange, heightByte, paintScan, scanPhase, coated } = await import("../apps/seamos/surface-effects.js");
   const range = stackRange([

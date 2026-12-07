@@ -1,5 +1,6 @@
 import { metalSurface } from "./surface-effects.js";
 import { Color, SRGBColorSpace } from "./lib/graphics.js";
+import { asap7Mask } from "./asap7.js";
 
 const sampleNames = ["Substrate", "Active silicon", "Interconnect", "Metal 1", "Vias", "Metal 2", "Passivation", "Bond pads"];
 export const presets = [
@@ -45,10 +46,15 @@ const skyAnnotations = new Map([
 ]);
 export function makeLayers(layout, sample) {
   const sky = layout.cellNames.some((n) => n.startsWith("sky130_fd_sc_"));
+  const asap = !sample && layout.cellNames.some((n) => /(?:^|_)ASAP7(?:_|$)/i.test(n));
   const keyOf = (l) => l.layer + "/" + l.datatype;
   const order = new Map([...skyMasks.keys()].map((key, i) => [key, i]));
   const sorted = sky ? [...layout.layers].sort((a, b) => (order.get(keyOf(a)) ?? 1000) - (order.get(keyOf(b)) ?? 1000)) : layout.layers;
-  return sorted.map((data, i) => {
+  const result = sorted.map((data, i) => {
+    if (asap) {
+      const profile = asap7Mask(data.layer, data.datatype);
+      return { ...data, key: keyOf(data), slot: profile.slot, visible: !profile.hidden, name: profile.name + " · " + keyOf(data), asap7: profile };
+    }
     const slot = sample ? data.layer - 1 : layout.layers.length === 1 ? 5 : Math.round((i * 7) / (layout.layers.length - 1));
     const key = keyOf(data);
     const annotation = sky && (skyAnnotations.has(key) || data.datatype === 5 || data.datatype === 16);
@@ -61,6 +67,7 @@ export function makeLayers(layout, sample) {
       name: sample ? sampleNames[slot] : label ? label + " · " + key : "Layer " + data.layer + " / " + data.datatype,
     };
   });
+  return asap ? result.sort((a, b) => a.asap7.level - b.asap7.level || a.layer - b.layer || a.datatype - b.datatype) : result;
 }
 export function applyPreset(layers, preset) {
   for (const layer of layers) {
@@ -119,7 +126,20 @@ export function randomPalette(layers) {
   }
 }
 
-export function stackLayers(layers, spacing) {
+export function stackLayers(layers, spacing, worldPerMicron) {
+  if (layers[0]?.asap7) {
+    // Keep normal views close to process scale. The upper end of the existing
+    // spacing slider still gives an exploded view without inflating the masks.
+    const gap = 0.3 * (spacing / 100) ** 3;
+    let height = 0;
+    for (const layer of layers) {
+      const profile = layer.asap7;
+      layer.y = profile.z * worldPerMicron + profile.level * gap;
+      layer.thickness = profile.thickness * worldPerMicron;
+      height = Math.max(height, layer.y + layer.thickness);
+    }
+    return height;
+  }
   const compress = Math.min(1, 12 / layers.length);
   let y = 0;
   for (const [i, layer] of layers.entries()) {

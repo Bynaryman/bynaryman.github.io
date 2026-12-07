@@ -41,7 +41,10 @@ export class Viewport {
     this.controls.minDistance = 0.4;
     this.controls.maxDistance = 110;
     this.controls.zoomSpeed = 1.15;
-    this.controls.addEventListener("change", () => this.update());
+    this.controls.addEventListener("change", () => {
+      if (this.layers?.[0]?.asap7) this.updateAsap7NearPlane();
+      this.update();
+    });
     this.spacing = 8;
     this.exposure = 1.05;
     this.samples = 4;
@@ -482,13 +485,23 @@ export class Viewport {
     this.spacing = spacing;
     if (!(this.cut.enabled && this.skyWiring)) this.positionLayers();
   }
+  updateAsap7NearPlane() {
+    const distance = this.camera.position.distanceTo(this.controls.target);
+    this.camera.near = Math.min(0.06, Math.max(0.001 * this.worldPerMicron, distance / 32));
+    this.camera.updateProjectionMatrix();
+  }
   positionLayers() {
     const trueScale = this.cut.enabled && this.skyWiring && this.cut.trueScale;
     const verticalScale = trueScale ? this.worldPerMicron : 0.48;
     this.controls.minDistance = trueScale ? Math.min(0.4, 0.3 * verticalScale) : 0.4;
     this.camera.near = trueScale ? Math.min(0.06, Math.max(0.0001, 0.08 * verticalScale)) : 0.06;
     this.camera.updateProjectionMatrix();
-    this.height = this.cut.enabled && this.skyWiring ? wireStack(this.layers, verticalScale) : stackLayers(this.layers, this.spacing);
+    if (this.layers[0]?.asap7) {
+      this.controls.minDistance = Math.min(0.4, 0.12 * this.worldPerMicron);
+      this.updateAsap7NearPlane();
+    }
+    this.height =
+      this.cut.enabled && this.skyWiring ? wireStack(this.layers, verticalScale) : stackLayers(this.layers, this.spacing, this.worldPerMicron);
     if (this.cut.enabled && this.layers.some((l) => l.name === "Vias")) {
       const via = this.layers.find((l) => l.name === "Vias"),
         bottom = this.layers.find((l) => l.name === "Metal 1"),
