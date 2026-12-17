@@ -7,13 +7,13 @@
   </script>
 {% endif %}
 {% if site.enable_medium_zoom and content contains 'data-zoomable' %}
-  <!-- Medium Zoom JS -->
-  <script
-    defer
-    src="{{ site.third_party_libraries.medium_zoom.url.js }}"
-    integrity="{{ site.third_party_libraries.medium_zoom.integrity.js }}"
-    crossorigin="anonymous"
-  ></script>
+  <dialog id="image-zoom" aria-label="Enlarged image">
+    <form method="dialog">
+      <a target="_blank" rel="noopener">Full size<span class="sr-only"> in a new tab</span></a>
+      <button class="site-action" autofocus>Close</button>
+    </form>
+    <img alt="">
+  </dialog>
   <script defer src="{{ '/assets/js/zoom.js' | relative_url | bust_file_cache }}"></script>
 {% endif %}
 {% if page.toc and page.toc.sidebar %}

@@ -9,13 +9,13 @@ $max-content-width: {{ site.max_width }};
 @import
   "variables",
   "themes",
+  "retro",
   "layout",
   "base",
   "distill",
   "cv",
   "tabs",
   "typograms",
-  "retro",
   "font-awesome/fontawesome",
   "font-awesome/brands",
   "font-awesome/solid",
@@ -23,8 +23,10 @@ $max-content-width: {{ site.max_width }};
 ;
 
 @import "site-components";
+@import "publications";
 @import "blog";
 
 @import "printed";
+@import "navigation";
 
 @import "opc";

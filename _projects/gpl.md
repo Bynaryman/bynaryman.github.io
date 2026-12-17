@@ -22,7 +22,7 @@ With the modified build and OpenROAD-flow-scripts, a placement run can open the 
 make DESIGN_CONFIG=./designs/asap7/aes/config.mk OR_ARGS=-gui place
 ```
 
-The README enables placement visualisation with this Tcl command before global placement:
+To enable placement visualisation, run this Tcl command before global placement, as shown in the README:
 
 ```tcl
 global_placement_debug -pause 1 -update 1 -initial -draw_bins

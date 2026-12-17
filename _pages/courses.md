@@ -1,6 +1,6 @@
 ---
 layout: page
-title: courses
+title: Courses
 permalink: /courses/
 description: Teaching material, slide decks, and hands-on exercises.
 nav: true
@@ -21,7 +21,7 @@ Course coordinator: Louis Ledoux · Lectures, tutorials and practical sessions (
 
 L3 MIAGE · ISTIC · University of Rennes · 2026–2027
 
-Course coordinator and CM: Louis Ledoux · TD/TP: Elisabeth Bouriah and Louis Ledoux
+Course coordinator and lecturer (CM): Louis Ledoux · Tutorials and practical sessions (TD/TP): Elisabeth Bouriah and Louis Ledoux
 
 {% include nunix_lectures.liquid %}
 

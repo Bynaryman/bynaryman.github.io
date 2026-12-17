@@ -31,8 +31,17 @@ $(document).ready(function () {
     var navSelector = "#toc-sidebar";
     var $myNav = $(navSelector);
     Toc.init($myNav);
+    const mobileToc = document.querySelector(".cv-contents");
+    if (mobileToc) {
+      mobileToc.querySelector("nav").append($myNav[0].firstElementChild.cloneNode(true));
+      mobileToc.addEventListener("click", (event) => {
+        if (event.target.closest("a")) mobileToc.open = false;
+      });
+      mobileToc.hidden = false;
+    }
     $("body").scrollspy({
       target: navSelector,
+      offset: document.querySelector(".site-header").offsetHeight + 24,
     });
   }
 
@@ -56,4 +65,31 @@ $(document).ready(function () {
       });
     }
   });
+});
+
+const mobileMenu = document.getElementById("navbarNav");
+if (mobileMenu) {
+  const toggle = document.querySelector(".navbar-toggler");
+  const dismiss = (event) => {
+    if (!mobileMenu.contains(event.target) && !toggle.contains(event.target)) $(mobileMenu).collapse("hide");
+  };
+  document.addEventListener("click", dismiss);
+  document.addEventListener("focusin", dismiss);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && mobileMenu.classList.contains("show")) {
+      $(mobileMenu).collapse("hide");
+      toggle.focus();
+    }
+  });
+}
+
+// Let keyboard and pointer users dismiss the contact label without moving focus.
+document.querySelectorAll(".contact-icons a").forEach((link) => {
+  const reset = () => link.removeAttribute("data-dismissed");
+  link.addEventListener("pointerleave", reset);
+  link.addEventListener("blur", reset);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  document.querySelectorAll(".contact-icons a:is(:hover, :focus)").forEach((link) => link.setAttribute("data-dismissed", ""));
 });

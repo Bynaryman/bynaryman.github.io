@@ -1,0 +1,116 @@
+.publications {
+  :is(h2, h3).bibliography:first-child {
+    margin-top: 0;
+  }
+  h3.bibliography,
+  h2.bibliography:not(:has(+ h3)) {
+    font: 600 1rem/1.3 var(--mono);
+    color: var(--link);
+    margin-block: 1rem 0.35rem;
+  }
+  ol.bibliography {
+    padding: 0;
+    list-style: none;
+    margin: 0;
+    > li {
+      padding: 0.85rem 0 1.1rem;
+      border-bottom: var(--rule);
+    }
+  }
+  .publication {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: 1.5rem;
+    font-size: 0.93em;
+    line-height: 1.5;
+  }
+  .abbr {
+    margin: 0;
+    figure {
+      margin: 0;
+    }
+    .preview {
+      display: block;
+      margin-inline: auto;
+      max-height: 7.5rem;
+      width: auto;
+      border: var(--outline);
+      box-shadow: 2px 2px 0 var(--cast);
+    }
+    abbr {
+      display: block;
+      background: var(--inset);
+      color: var(--plum);
+      text-align: center;
+      font: 600 0.83rem/1.25 var(--mono);
+      padding: 0.35rem;
+      margin-bottom: 0.5rem;
+    }
+  }
+  .title {
+    font-weight: 600;
+    font-size: 1.1em;
+    margin-bottom: 0.22rem;
+  }
+  :target > .title {
+    background: var(--inset);
+    color: var(--plum);
+  }
+  .author > em {
+    font-weight: 600;
+    color: var(--plum);
+    font-style: normal;
+  }
+  .more-authors {
+    background: transparent;
+    border: 0;
+    color: var(--link);
+    padding: 0;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+  .periodical {
+    color: var(--muted);
+    margin-top: 0.15rem;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem;
+    margin-top: 0.75rem;
+  }
+  .hidden.open {
+    margin-top: 1.2rem;
+  }
+  .hidden.abstract,
+  .hidden.award {
+    padding: 1rem;
+    background: var(--surface);
+    border-left: 3px solid var(--plum);
+  }
+  .hidden p:last-child,
+  .bibtex figure,
+  .bibtex .code-display-wrapper {
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 575px) {
+  .publications {
+    .publication {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.65rem;
+    }
+    .abbr {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      abbr {
+        margin: 0;
+      }
+      .preview {
+        max-height: 4.25rem;
+      }
+    }
+  }
+}

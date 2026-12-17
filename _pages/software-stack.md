@@ -1,9 +1,9 @@
 ---
 layout: page
-title: software-stack
+title: Software stack
 permalink: /software-stack/
 nav: false
-description: Research software map from model/kernel entry to silicon evidence
+description: From a model or numerical kernel to a placed and routed circuit.
 ---
 
 ## Compilation flow
@@ -12,29 +12,29 @@ Kernel or model → MLIR transformations → arithmetic generation → CIRCT / R
 
 ## Components
 
-### Front-end and ingestion
+### Models and kernels
 
 - [MLModelMLIRGEN](/projects/mlmodelmlirgen/): exports model artifacts from PyTorch to MLIR.
-- Faust and tensor kernels as entry points (DSP + AI use cases).
+- Faust programs and tensor kernels for DSP and AI workloads.
 
 ### Arithmetic-aware compilation
 
 - [Emeraude-MLIR](/projects/emeraude-mlir/): custom dialects and lowering passes.
-- HAriCo/FloPoCo direction for explicit arithmetic materialization.
+- HAriCo and FloPoCo for generating explicit arithmetic datapaths.
 
-### HDL and interop
+### HDL interoperability
 
-- [VH2V](/projects/vh2v/): VHDL-to-Verilog bridge where needed for OSS flow compatibility.
+- [VH2V](/projects/vh2v/): VHDL-to-Verilog bridge for open-source flows.
 
 ### Physical implementation and campaign orchestration
 
 - [SUF](/projects/suf/): reproducible campaign orchestration over open EDA flows.
-- [OpenROAD-GPL Experiments](/projects/gpl/): placement-centric experiments and visualization.
+- [OpenROAD placement experiments](/projects/gpl/): placement-centric experiments and visualization.
 
 ### Layout post-processing and communication
 
-- [gdsiistl](/projects/gdsiistl/): GDS to STL pipeline.
-- [Codez](/projects/codez/): annotated code visuals for talks/posters.
+- [gdsiistl](/projects/gdsiistl/): GDSII-to-STL conversion.
+- [Codez](/projects/codez/): annotated code figures for talks and posters.
 
 ## Evaluation
 

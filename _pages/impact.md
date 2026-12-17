@@ -1,9 +1,9 @@
 ---
 layout: page
-title: impact
+title: Impact
 permalink: /impact/
 nav: false
-description: Compact evidence of outcomes, reproducibility, and transfer
+description: Research results, reproducible experiments, and upstream contributions.
 ---
 
 ## Research results

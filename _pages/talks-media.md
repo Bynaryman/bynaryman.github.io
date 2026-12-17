@@ -1,9 +1,9 @@
 ---
 layout: page
-title: talks-media
+title: Talks and media
 permalink: /talks-media/
 nav: false
-description: Talks, posters, and videos across EuroLLVM, DATE/OSDA, and outreach
+description: Talks, posters, videos, and outreach, including EuroLLVM and OSDA at DATE.
 ---
 
 ## Teaching

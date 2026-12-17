@@ -4,6 +4,7 @@ title: OPC · C programming
 permalink: /courses/opc/
 description: Dynamic memory allocation, structures and linked lists in C.
 nav: false
+search: true
 ---
 
 L3 Informatique · Informatique and Défi tracks · ISTIC · University of Rennes · 2026–2027
@@ -32,7 +33,7 @@ vim 01-copy-alias.c
 make run FILE=01-copy-alias.c
 ```
 
-For allocation, follow files **01 → 18** in this folder. The [example index]({{ '/courses/opc/examples/' | relative_url }}) gives the order and commands.
+The allocation examples are numbered **01–18**. Files 11 and 12 are optional. The [example index]({{ '/courses/opc/examples/' | relative_url }}) gives the order and commands.
 
 ```sh
 vim 08-dangling.c

@@ -6,7 +6,7 @@
         {% if content.startDate and content.startDate != '' %}
           {% assign startDate = content.startDate | split: '-' | slice: 0, 2 | join: '.' %}
           {% assign endDate = content.endDate | split: '-' | slice: 0, 2 | join: '.' | default: 'Present' %}
-          {% assign date = startDate | append: ' - ' %}
+          {% assign date = startDate | append: ' – ' %}
           {% assign date = date | append: endDate %}
         {% else %}
           {% assign date = '' %}
@@ -14,7 +14,7 @@
         {% assign date_text = date | strip %}
         {% if date_text != '' or content.location %}
           <div class="cv-date-column col-12 col-md-3 text-md-center">
-            <table class="table-cv">
+            <table class="table-cv" role="presentation">
               <tbody>
                 {% if date_text != '' %}
                   <tr>
@@ -38,11 +38,11 @@
           </div>
         {% endif %}
         <div class="{% if date_text != '' or content.location %}cv-content-column col-12 col-md-9{% else %}cv-content-column cv-content-column-full col-12{% endif %} mt-2 mt-md-0">
-          <h3 class="title font-weight-bold ml-1 ml-md-4">
+          <h3 class="title font-weight-bold" data-toc-skip>
             <a href="{{ content.url }}">{{ content.position }}</a>
           </h3>
-          <p class="ml-1 ml-md-4" style="font-size: 0.95rem">{{ content.name }}</p>
-          <p class="ml-1 ml-md-4" style="font-size: 0.95rem; font-style: italic">{{ content.summary }}</p>
+          <p>{{ content.name }}</p>
+          <p class="cv-summary">{{ content.summary }}</p>
           <ul class="items">
             {% for item in content.highlights %}
               <li>

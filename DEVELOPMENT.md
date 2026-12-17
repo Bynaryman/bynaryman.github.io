@@ -12,7 +12,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` tests theme persistence, builds production HTML, purges unused CSS, and validates internal links, assets, anchors, duplicate IDs, homepage script exclusions, and unpublished blog drafts. The purge step also versions stylesheet URLs from the final CSS bytes, so changes to page classes invalidate cached CSS. Standalone course assets are included in link validation. Jupyter is unnecessary for the current published pages; the theme's example notebook is excluded.
+`npm run check` tests theme persistence, builds production HTML, purges unused CSS, and validates internal links, assets, anchors, duplicate IDs, homepage script exclusions, and unpublished blog drafts. The purge step also versions stylesheet URLs from the final CSS bytes, so changes to page classes invalidate cached CSS. Standalone course assets are included in link validation. The OPC correction tool must be copied byte for byte and must remain absent from public links, search, feeds and the sitemap. Jupyter is unnecessary for the current published pages; the theme's example notebook is excluded.
 
 Preview the result:
 
@@ -98,7 +98,7 @@ ffmpeg -i assets/img/retrorchestre.gif -vf scale=720:-2 -movflags +faststart -pi
 
 ## Blog editorial boundary
 
-The six April 16–21, 2026 draft files are explicitly excluded in `_config.yml`. Remove an exclusion only when its article has been reviewed for publication. This pass does not revise existing blog prose. The shared metadata/rendering hook fixes comma-separated tags, array titles, and Markdown captions without editing those articles.
+The six April 16–21, 2026 draft files are explicitly excluded in `_config.yml`. Remove an exclusion only when its article has been reviewed for publication. The shared metadata/rendering hook fixes comma-separated tags, array titles, and Markdown captions without editing those articles.
 
 Write future articles concisely: state the problem, method, evidence, and limitations. Preserve exact publication titles and distinguish a design submission, fabrication, and measured silicon results.
 

@@ -6,6 +6,10 @@ class CvBibliography < Jekyll::Generator
     bibliography = BibTeX.open(File.join(site.source, '_bibliography/papers.bib'))
     bibliography.replace_strings.join_strings
     site.data['bibliography_count'] = bibliography.entries.size
+    site.data['publication_search'] = bibliography.entries.values.map do |entry|
+      { 'key' => entry.key, 'title' => entry[:title].to_s.delete('{}'),
+        'authors' => entry.author.to_s.delete('{}') }
+    end
     resume = site.data['resume']
     return unless resume
     %w[journals conference_papers posters invited_talks tutorials].each do |section|

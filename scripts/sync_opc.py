@@ -204,14 +204,14 @@ def main():
             shutil.copy2(file, copy)
 
     page = ['---', 'layout: page', 'title: OPC · C examples', 'permalink: /courses/opc/examples/',
-            'description: C files in lecture order.', 'nav: false', '---', '',
+            'description: C files in lecture order.', 'nav: false', 'search: true', '---', '',
             "[Course and download]({{ '/courses/opc/' | relative_url }})", '',
-            'References **01 → 18**, all in `demos/allocation/`. Follow the lecture runbook for when to run.', '',
+            'Examples **01–18** are in `demos/allocation/`. See `docs/allocation-runbook.md` in the course ZIP for when to run each one.', '',
             '```sh', 'cd demos/allocation', 'vim 01-copy-alias.c',
             'make run FILE=01-copy-alias.c', '```', '',
             'Files 01–04 develop a string copy: shared storage, a missing byte, a leak, then the repair. '
             'Files 11 and 12 are optional references, outside the slide sequence. '
-            'File 05 introduces integers; each of 06–09 introduces one fault into 05-integers.c. Repair and rerun each.', '']
+            'File 05 introduces integers. Files 06–09 each add one fault to `05-integers.c`. Fix and rerun each example.', '']
     stages = json.loads((source / 'demos/allocation/steps.json').read_text())
     page.extend(["[Structure starter]({{ '/assets/courses/opc/2026-2027/examples/allocation/types-start.c' | relative_url }}) · copy to `live-types.c` for incremental coding.", ''])
     section = None

@@ -4,6 +4,7 @@ title: NUnix · Unix and Bash
 permalink: /courses/nunix/
 description: Unix commands, files, permissions, processes, pipes and Bash scripting.
 nav: false
+search: true
 ---
 
 L3 MIAGE · ISTIC · University of Rennes · 2026–2027
@@ -16,7 +17,7 @@ NUnix is the Unix component of the **Mise à niveau scientifique** refresher mod
 - **Lectures (CM):** Louis Ledoux
 - **Tutorials and practical sessions (TD/TP):** Elisabeth Bouriah and Louis Ledoux
 
-Three lectures of 90 minutes in English. TD and TP worksheets are available
+The three 90-minute lectures are in English. TD and TP worksheets are available
 in French and English.
 
 {% include nunix_lectures.liquid %}

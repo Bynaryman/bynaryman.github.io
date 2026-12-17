@@ -16,33 +16,32 @@
   </head>
 
   <!-- Body -->
-  <body class="{% if site.navbar_fixed %}fixed-top-nav{% endif %} {% unless site.footer_fixed %}sticky-bottom-footer{% endunless %}">
+  <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
-    {% include binary-background.html %}
     <!-- Header -->
     {% include header.liquid %}
 
     <!-- Content -->
     <div class="shell-stage">
-      <main id="main-content" class="container mt-4 shell-panel" tabindex="-1">
+      <main id="main-content" class="container shell-panel" tabindex="-1">
         {% if page.toc and page.toc.sidebar %}
           {% if page.toc.sidebar == 'right' %}
             <div class="row">
               <!-- main content area -->
-              <div class="col-md-9">{{ content }}</div>
+              <div class="col-lg-9">{{ content }}</div>
               <!-- sidebar, which will move to the top on a small screen -->
-              <div class="col-md-3 d-none d-md-block">
-                <nav id="toc-sidebar" class="sticky-top"></nav>
+              <div class="col-lg-3 d-none d-lg-block">
+                <nav aria-label="On this page" id="toc-sidebar" class="sticky-top"></nav>
               </div>
             </div>
           {% else %}
             <div class="row">
               <!-- sidebar, which will move to the top on a small screen -->
-              <div class="col-md-3 d-none d-md-block">
-                <nav id="toc-sidebar" class="sticky-top"></nav>
+              <div class="col-lg-3 d-none d-lg-block">
+                <nav aria-label="On this page" id="toc-sidebar" class="sticky-top"></nav>
               </div>
               <!-- main content area -->
-              <div class="col-md-9">{{ content }}</div>
+              <div class="col-lg-9">{{ content }}</div>
             </div>
           {% endif %}
         {% else %}

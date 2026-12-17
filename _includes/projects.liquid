@@ -1,12 +1,16 @@
 <div class="col mb-4">
   <article class="card h-100{% if project.img_style == 'tool-logo' %} project-tool-logo{% endif %}">
+    {% assign project_url = project.redirect %}
+    {% unless project_url %}{% assign project_url = project.url | relative_url %}{% endunless %}
     {% if project.img -%}
       {%- assign project_image_alt = project.img_alt | default: project.title -%}
-      {%- include figure.liquid path=project.img sizes="(min-width: 992px) 360px, (min-width: 576px) 45vw, 90vw" alt=project_image_alt class="card-img-top" -%}
+      <a href="{{ project_url }}" tabindex="-1" aria-hidden="true">
+        {%- include figure.liquid path=project.img sizes="(min-width: 992px) 360px, (min-width: 576px) 45vw, 90vw" alt=project_image_alt class="card-img-top" -%}
+      </a>
     {%- endif %}
     <div class="card-body">
       <h3 class="card-title">
-        <a href="{% if project.redirect %}{{ project.redirect }}{% else %}{{ project.url | relative_url }}{% endif %}">{{ project.title }}</a>
+        <a href="{{ project_url }}">{{ project.title }}</a>
       </h3>
       <p class="card-text">{{ project.description }}</p>
       {% if project.github -%}

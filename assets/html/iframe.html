@@ -1,8 +1,8 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Manim Slides</title>
 
@@ -119,7 +119,8 @@
     <!-- <script src="index.js"></script> -->
     <script>
       Reveal.initialize({
-        
+        // The embedded videos need slide backgrounds even in a narrow iframe.
+        scrollActivationWidth: null,
         // The "normal" size of the presentation, aspect ratio will
         // be preserved when the presentation is scaled to fit different
         // resolutions. Can be specified using percentage units.

@@ -1,54 +1,81 @@
-/******************************************************************************
- * Content
- ******************************************************************************/
+html {
+  scroll-padding-top: 5.25rem;
+}
 body {
-  padding-bottom: 70px;
-  color: var(--global-text-color);
-  background: var(--global-bg-path);
-  background-size: cover;
-  background-repeat: repeat;
-
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    scroll-margin-top: 66px;
-  }
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
-
-body.fixed-top-nav {
-  // Add some padding for the nav-bar.
-  padding-top: 56px;
-}
-
-body.sticky-bottom-footer {
-  // Remove padding below footer.
-  padding-bottom: 0;
-}
-
-.container {
+.container,
+.navbar > .container {
   max-width: $max-content-width;
+  padding-inline: var(--gutter);
 }
-
-// Profile
-.profile {
-  img {
-    width: 100%;
+.shell-stage {
+  flex: 1;
+  padding-block: clamp(1.5rem, 3vw, 2.65rem);
+  overflow-wrap: anywhere;
+}
+.post-header {
+  padding-bottom: 1.15rem;
+  border-bottom: var(--outline);
+  margin-bottom: 1.5rem;
+  > p {
+    margin: 0.45rem 0 0;
+    max-width: 76ch;
   }
 }
-
-// TODO: redefine content layout.
-
-/******************************************************************************
- * Publications
- ******************************************************************************/
-
-// TODO: redefine publications layout.
-
-/*****************************************************************************
-* Projects
-*****************************************************************************/
-
-// TODO: redefine projects layout.
+.post-description {
+  color: var(--muted);
+}
+.page-content,
+#markdown-content {
+  > :is(p, ul, ol, blockquote) {
+    max-width: 78ch;
+  }
+  > :first-child {
+    margin-top: 0;
+  }
+}
+#markdown-content,
+.related-posts {
+  max-width: 900px;
+  margin-inline: auto;
+}
+.post--panel .post-header {
+  max-width: 900px;
+  margin-inline: auto;
+}
+.post article :is(ul, ol):not([class]) li + li {
+  margin-top: 0.22em;
+}
+.post article :is(ul, ol):not([class]) {
+  padding-inline-start: 1.4em;
+}
+:focus-visible,
+button:focus-visible,
+.btn:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 4px;
+}
+.skip-link {
+  position: fixed;
+  top: -8rem;
+  left: 1rem;
+  z-index: 5000;
+  padding: 0.65rem;
+  background: var(--surface);
+  &:focus {
+    top: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,7 +1,7 @@
 ---
 layout: page
 title: SUF
-description: Python orchestration for reproducible OpenROAD experiments
+description: Python orchestration for reproducible OpenROAD experiments.
 img: assets/img/SUF.png
 importance: 2
 category: work

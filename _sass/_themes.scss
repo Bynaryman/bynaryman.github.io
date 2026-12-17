@@ -1,145 +1,98 @@
-/*******************************************************************************
- * Themes
- ******************************************************************************/
-
+// Modus uses warm stock and two inks. Binary keeps its monochrome terminal palette.
 :root {
-  --global-bg-color: #{$white-color};
-  --global-bg-path-light: url("../day_tiled.jpg");
-  --global-bg-path-dark: url("../night_tiled.jpg");
-  --global-code-bg-color: #{$code-bg-color-light};
-  --global-text-color: #{$black-color};
-  --global-text-color-light: #{$grey-color};
-  --global-theme-color: #{$purple-color};
-  --global-hover-color: #{$purple-color};
-  --global-hover-text-color: #{$white-color};
-  --global-footer-bg-color: #{$grey-color-dark};
-  --global-footer-text-color: #{$grey-color-light};
-  --global-footer-link-color: #{$white-color};
-  --global-distill-app-color: #{$grey-color};
-  --global-divider-color: rgba(0, 0, 0, 0.877);
-  --global-card-bg-color: #{$white-color};
-  --global-highlight-color: #{$red-color-dark};
-  --global-back-to-top-bg-color: rgba(#{red($black-color)}, #{green($black-color)}, #{blue($black-color)}, 0.4);
-  --global-back-to-top-text-color: #{$white-color};
-
-  --global-tip-block: #42b983;
-  --global-tip-block-bg: #e2f5ec;
-  --global-tip-block-text: #215d42;
-  --global-tip-block-title: #359469;
-  --global-warning-block: #e7c000;
-  --global-warning-block-bg: #fff8d8;
-  --global-warning-block-text: #6b5900;
-  --global-warning-block-title: #b29400;
-  --global-danger-block: #c00;
-  --global-danger-block-bg: #ffe0e0;
-  --global-danger-block-text: #600;
-  --global-danger-block-title: #c00;
-
-  #light-toggle-system {
-    padding-left: 10px;
-    padding-top: 12px;
-    display: block;
-  }
-
-  #light-toggle-dark {
-    display: none;
-  }
-
-  #light-toggle-light {
-    display: none;
-  }
-
-  .repo-img-light {
-    display: block;
-  }
-  .repo-img-dark {
-    display: none;
-  }
-
-  #back-to-top {
-    color: var(--global-back-to-top-text-color);
-    background: var(--global-back-to-top-bg-color);
-    bottom: $back-to-top-bottom;
-    right: $back-to-top-right;
-    height: $back-to-top-height;
-    width: $back-to-top-width;
-    z-index: $back-to-top-z-index;
-  }
+  color-scheme: light;
+  --paper: #f7f6f2;
+  --surface: #fffefb;
+  --inset: #ebe8e1;
+  --ink: #1d1926;
+  --muted: #574e5c;
+  --line: #c6c1ba;
+  --edge: #35293d;
+  --cast: #392746;
+  --link: #103ab2;
+  --plum: #721045;
+  --green: #006046;
+  --amber: #85420f;
+  --lavender: #d6bbff;
+  --mustard: #ffd363;
+  --on-color: #1d132b;
+  --on-lavender: var(--on-color);
+  --on-link: var(--surface);
+  --scrim: rgb(32 21 42 / 32%);
 }
 
 html[data-theme="dark"] {
-  --global-bg-color: #{$grey-color-dark};
-  --global-bg-path: var(--global-bg-path-dark);
-  --global-code-bg-color: #{$code-bg-color-dark};
-  --global-text-color: #{$grey-color-light};
-  --global-text-color-light: #{$grey-color};
-  --global-theme-color: #{$cyan-color};
-  --global-hover-color: #{$cyan-color};
-  --global-hover-text-color: #{$white-color};
-  --global-footer-bg-color: #{$grey-color-light};
-  --global-footer-text-color: #{$grey-color-dark};
-  --global-footer-link-color: #{$black-color};
-  --global-distill-app-color: #{$grey-color-light};
-  --global-divider-color: #dedee9;
-  --global-card-bg-color: #{$grey-900};
-  --global-back-to-top-bg-color: rgba(#{red($white-color)}, #{green($white-color)}, #{blue($white-color)}, 0.5);
-  --global-back-to-top-text-color: #{$black-color};
-
-  --global-tip-block: #42b983;
-  --global-tip-block-bg: #e2f5ec;
-  --global-tip-block-text: #215d42;
-  --global-tip-block-title: #359469;
-  --global-warning-block: #e7c000;
-  --global-warning-block-bg: #fff8d8;
-  --global-warning-block-text: #6b5900;
-  --global-warning-block-title: #b29400;
-  --global-danger-block: #c00;
-  --global-danger-block-bg: #ffe0e0;
-  --global-danger-block-text: #600;
-  --global-danger-block-title: #c00;
-
-  .repo-img-light {
-    display: none;
-  }
-  .repo-img-dark {
-    display: block;
-  }
+  color-scheme: dark;
+  --paper: #19171f;
+  --surface: #24212b;
+  --inset: #302c38;
+  --ink: #faf6f2;
+  --muted: #d0c6d4;
+  --line: #625968;
+  --edge: #afa3bd;
+  --cast: #07050d;
+  --link: #a7c3ff;
+  --plum: #ffafd9;
+  --green: #92dec0;
+  --amber: #ffc393;
+  --lavender: #ccadff;
+  --mustard: #f3c75e;
+  --on-link: #101935;
+  --scrim: rgb(0 0 0 / 55%);
 }
 
-html[data-theme-setting="dark"] {
-  #light-toggle-system {
-    display: none;
-  }
-
-  #light-toggle-dark {
-    padding-left: 10px;
-    padding-top: 12px;
-    display: block;
-  }
-
-  #light-toggle-light {
-    display: none;
-  }
-
-  #back-to-top {
-    color: var(--global-back-to-top-text-color);
-    background: var(--global-back-to-top-bg-color);
-  }
+html[data-theme-variant="binary"] {
+  --paper: #f6f5f0;
+  --surface: #fff;
+  --inset: #e7e6e1;
+  --ink: #111;
+  --muted: #424242;
+  --line: #aaa9a1;
+  --edge: #141414;
+  --cast: #141414;
+  --link: #161616;
+  --plum: #161616;
+  --green: #333;
+  --amber: #333;
+  --lavender: #deddd6;
+  --on-lavender: var(--ink);
+  --mustard: #161616;
+  --on-color: #fff;
+  --on-link: #fff;
 }
 
-html[data-theme-setting="light"] {
-  --global-bg-path: var(--global-bg-path-light);
-  #light-toggle-system {
-    display: none;
-  }
+html[data-theme-variant="binary"][data-theme="dark"] {
+  --paper: #080808;
+  --surface: #181818;
+  --inset: #272727;
+  --ink: #f4efe4;
+  --muted: #ccc9c2;
+  --line: #5e5c58;
+  --edge: #dad6cc;
+  --cast: #898884;
+  --link: #fff;
+  --plum: #fff;
+  --green: #dfdfde;
+  --amber: #dfdfde;
+  --lavender: #363532;
+  --mustard: #f4efe4;
+  --on-color: #111;
+  --on-link: #111;
+}
 
-  #light-toggle-dark {
-    display: none;
-  }
-
-  #light-toggle-light {
-    padding-left: 10px;
-    padding-top: 12px;
-    display: block;
-  }
+// al-folio components and scripts consume these names.
+:root {
+  --global-bg-color: var(--paper);
+  --global-text-color: var(--ink);
+  --global-text-color-light: var(--muted);
+  --global-theme-color: var(--link);
+  --global-hover-color: var(--plum);
+  --global-divider-color: var(--line);
+  --global-card-bg-color: var(--surface);
+  --global-code-bg-color: var(--inset);
+  --global-distill-app-color: var(--muted);
+  --shadow: 3px 3px 0 var(--cast);
+  --rule: 1px solid var(--line);
+  --outline: 1px solid var(--edge);
+  --gutter: clamp(1.125rem, 3vw, 2rem);
 }

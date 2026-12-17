@@ -2,43 +2,38 @@
 layout: default
 ---
 <div class="post">
-  <header class="post-header">
-    <h1 class="post-title">
-      {% if site.title == 'blank' %}
-        <span class="font-weight-bold">{{ site.first_name }}</span> {{ site.middle_name }}
-        {{ site.last_name }}
-      {% else %}
-        {{ site.title }}
-      {% endif %}
-    </h1>
-    <p class="desc">{{ page.subtitle }}</p>
-  </header>
-
   <article>
     <div class="about-intro">
+      <header class="post-header">
+        <h1 class="post-title">
+          {% if site.title == 'blank' -%}
+            {{- site.first_name }}
+            {{ site.middle_name }}
+            {{ site.last_name -}}
+          {%- else -%}
+            {{- site.title -}}
+          {%- endif %}
+        </h1>
+        <p class="desc">{{ page.subtitle }}</p>
+      </header>
       <div class="about-copy">{{ content }}</div>
       {% if page.profile %}
         <div class="profile">
           {% if page.profile.image %}
             {% assign profile_image_path = page.profile.image | prepend: 'assets/img/' %}
-            {% capture sizes %}(min-width: {{site.max_width}}) {{ site.max_width | minus: 30 | times: 0.3}}px, (min-width: 576px)
-      30vw, 95vw{% endcapture %}
-            {%
-              include figure.liquid loading="eager" path=profile_image_path class="img-fluid" sizes=sizes alt="Louis Ledoux with his cat Ada"
-              cache_bust=true
-            %}
+            {% include figure.liquid loading="eager" path=profile_image_path sizes="(min-width: 1000px) 310px, (min-width: 768px) 30vw, 270px" alt="Louis Ledoux with his cat Ada" caption=page.profile.more_info %}
+          {% endif %}
+          {% if page.social and site.enable_navbar_social %}
+            <nav class="contact-icons" aria-label="Contact and profiles">{% include navbar_social.liquid %}</nav>
           {% endif %}
         </div>
-        {% if page.profile.more_info %}
-          <div class="profile-caption">{{ page.profile.more_info }}</div>
-        {% endif %}
       {% endif %}
     </div>
 
     <!-- News -->
     {% if page.news and site.announcements.enabled %}
       <h2 class="home-section-heading">
-        <a href="{{ '/news/' | relative_url }}" style="color: inherit">news</a>
+        <a href="{{ '/news/' | relative_url }}">News</a>
       </h2>
       {% include news.liquid limit=true %}
     {% endif %}
@@ -46,7 +41,7 @@ layout: default
     <!-- Latest posts -->
     {% if site.latest_posts.enabled %}
       <h2 class="home-section-heading">
-        <a href="{{ '/blog/' | relative_url }}" style="color: inherit">latest posts</a>
+        <a href="{{ '/blog/' | relative_url }}">Latest posts</a>
       </h2>
       {% include latest_posts.liquid %}
     {% endif %}
@@ -54,12 +49,12 @@ layout: default
     <!-- Selected papers -->
     {% if page.selected_papers %}
       <h2 class="home-section-heading">
-        <a href="{{ '/publications/' | relative_url }}" style="color: inherit">selected publications</a>
+        <a href="{{ '/publications/' | relative_url }}">Selected publications</a>
       </h2>
       {% include selected_papers.liquid %}
     {% endif %}
 
-    <!-- Show contact links here only when they are not already in the header. -->
+    <!-- Show contact links here only when they are not already beside the profile. -->
     {% if page.social and site.enable_navbar_social != true %}
       <div class="social">
         <div class="contact-icons">{% include social.liquid %}</div>

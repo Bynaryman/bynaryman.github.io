@@ -10,10 +10,10 @@ layout: default
           href="{{ page.cv_pdf | prepend: 'assets/pdf/' | relative_url}}"
           target="_blank"
           rel="noopener noreferrer"
-          class="cv-download"
-          aria-label="Download CV as PDF"
-          ><i class="fa-solid fa-file-pdf"></i
-        ></a>
+          class="site-action cv-download"
+          download
+          >Download PDF<span class="sr-only"> of CV</span></a
+        >
       {% endif %}
     </h1>
     {% if page.description %}
@@ -22,15 +22,18 @@ layout: default
   </header>
 
   <article>
+    <details class="cv-contents d-lg-none" hidden>
+      <summary>Jump to a section</summary>
+      <nav aria-label="CV sections"></nav>
+    </details>
     <div class="cv">
       {% for section in site.jsonresume %}
         {% assign items = site.data.resume[section] %}
         {% if items == null or items.size == 0 %}
           {% continue %}
         {% endif %}
-        <a class="anchor" id="{{ section }}"></a>
-        <div class="card mt-3 p-3">
-          <h2 class="card-title font-weight-medium">
+        <section id="{{ section }}">
+          <h2>
             {% case section %}
               {% when 'basics' -%}
                 Profile
@@ -57,7 +60,7 @@ layout: default
               {% when 'academic_reviewing' -%}
                 Peer reviewing
               {% when 'conference_organization' -%}
-                Conference organisation
+                Conference organization
               {% when 'academic_summer_schools' -%}
                 Summer schools and workshops
               {% when 'internship_mentoring' -%}
@@ -122,7 +125,7 @@ layout: default
                 {% include resume/references.liquid %}
             {% endcase %}
           </div>
-        </div>
+        </section>
       {% endfor %}
     </div>
   </article>

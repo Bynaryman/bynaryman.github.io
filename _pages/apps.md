@@ -1,6 +1,6 @@
 ---
 layout: page
-title: apps
+title: Apps
 permalink: /apps/
 description: Instruments and creative tools by Binaryman / Louis Ledoux.
 nav: true
@@ -14,9 +14,9 @@ nav_order: 3.5
     <p class="app-category">GDSII / OASIS</p>
     <h2 id="seamos-title">SeaMOS</h2>
     <p class="app-lead"><mark>Render a chip layout in glass, copper or chrome.</mark></p>
-    <p>Browse cells, shuffle layer materials, and peel away masks one by one. Ray trace a local or hosted layout on your GPU and share the view with its camera, colors and effects.</p>
+    <p>Browse cells, shuffle layer materials, and peel away masks one by one. Ray trace a local or hosted layout on your GPU and share the camera settings, colors, and effects.</p>
     <div class="app-links">
-      <a class="app-launch" href="{{ '/apps/seamos/' | relative_url }}">Open SeaMOS ↗</a>
+      <a class="site-action app-launch" href="{{ '/apps/seamos/' | relative_url }}">Open SeaMOS ↗</a>
       <a href="{{ '/apps/seamos/' | relative_url }}?preset=bryce">Open Bryce preset</a>
     </div>
   </div>
@@ -34,7 +34,7 @@ nav_order: 3.5
     <p class="app-byline">Made by <a href="{{ '/' | relative_url }}"><strong>Binaryman · Louis Ledoux</strong></a></p>
     <div class="app-tags"><span>FREE</span><span>NO ACCOUNT</span><span>PUBLIC BETA</span></div>
     <div class="app-links">
-      <a class="app-launch" href="{{ '/apps/tr-rack/' | relative_url }}">Open Trinity Studio ↗</a>
+      <a class="site-action app-launch" href="{{ '/apps/tr-rack/' | relative_url }}">Open Trinity Studio ↗</a>
       <a href="#getting-started" onclick="document.getElementById('getting-started').open = true">Quick start</a>
     </div>
     <p class="app-requirements"><strong>TR-Rack PCM programs.</strong> Bring your rack and MIDI interface. Sound comes from your hardware.</p>
@@ -75,11 +75,11 @@ nav_order: 3.5
 
 ### Know the scope
 
-**Public beta for TR-Rack PCM programs.** Combinations, Multi setups, drum-kit editing and PCG files are not included yet. This is a focused editor, not full MIDI Quest feature parity. The optional test tone only checks keyboard input.
+**Public beta for TR-Rack PCM programs.** Combinations, Multi setups, drum-kit editing and PCG files are not included yet. The optional test tone only checks keyboard input.
 
 Requires a browser with **Web MIDI + SysEx**. The app reports missing support. MIDI and audio require browser permission.
 
-**Your programs stay local.** No account, preset uploads or audio recording. Save/export your work; back up before permanent rack writes. Export/import your library to move between localhost, this website, or another browser.
+**Your programs stay local.** No account, preset uploads or audio recording. Back up your work before writing to the rack. Export your library and import it again to move between localhost, this website, and other browsers.
 
 </details>
 

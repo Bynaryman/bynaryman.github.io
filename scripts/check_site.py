@@ -25,7 +25,14 @@ class Page(HTMLParser):
             if attrs['id'] in self.ids:
                 errors.append(f'{current}: duplicate id {attrs["id"]}')
             self.ids.add(attrs['id'])
-        for attr in ['href', 'src', 'poster']:
+        if not current.startswith(('assets/', 'apps/')):
+            for element_id in attrs.get('aria-controls', '').split():
+                self.links.append('#' + element_id)
+            if tag == 'img' and 'data-zoomable' in attrs and not attrs.get('alt'):
+                errors.append(f'{current}: zoomable image without alt text')
+            if tag == 'iframe' and not attrs.get('title'):
+                errors.append(f'{current}: iframe without a title')
+        for attr in ['href', 'src', 'poster', 'data-zoom-src']:
             if attrs.get(attr): self.links.append(attrs[attr])
         if attrs.get('srcset'):
             self.links.extend(item.strip().split()[0] for item in attrs['srcset'].split(',') if item.strip())
@@ -59,6 +66,23 @@ draft_slugs = ['codez-for-annotated-research-figures', 'layout-feedback-that-cha
 for slug in draft_slugs:
     if any(slug in name for name in pages): errors.append(f'Deferred blog draft was published: {slug}')
 
+# The correction tool is served as a standalone file, never advertised in the
+# navigation, search index, feeds or sitemap. Check generated output, including
+# the generated search data, instead of relying solely on front matter.
+source = Path(__file__).resolve().parents[1]
+tools = list((source / 'assets/courses/opc').glob('correction-*.html'))
+unlisted = {root / path.relative_to(source) for path in tools}
+for tool in tools:
+    built = root / tool.relative_to(source)
+    if not built.is_file() or built.read_bytes() != tool.read_bytes():
+        errors.append('Missing or modified standalone OPC correction tool')
+for path in root.rglob('*'):
+    if path in unlisted or path.suffix not in {'.html', '.xml', '.js', '.json'}:
+        continue
+    content = path.read_bytes()
+    if any(tool.name.encode() in content for tool in tools):
+        errors.append(f'{path.relative_to(root)}: public reference to the unlisted OPC tool')
+
 # Standalone application bundles are already built. Jekyll must preserve their bytes.
 app = root / 'apps/tr-rack'
 manifest = app / 'release.json'
@@ -74,4 +98,4 @@ else:
 if errors:
     print('\n'.join(sorted(set(errors))))
     sys.exit(1)
-print(f'Checked {len(pages)} HTML files: local links, assets, stylesheet versions, anchors, IDs, homepage scripts, draft exclusions, and TR-Rack release checksums pass.')
+print(f'Checked {len(pages)} HTML files: local links, assets, stylesheet versions, anchors, IDs, homepage scripts, draft exclusions, unlisted OPC tool, and TR-Rack release checksums pass.')

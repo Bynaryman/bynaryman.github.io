@@ -1,8 +1,8 @@
 ---
 layout: post
-title: [Music/DJ set] 
+title: "Music / DJ Set"
 date: 2024-10-20 19:00:00
-description: "Another 1h GOA set"
+description: "Another hour of Goa."
 tags: art, retro, goa, mixing, djset
 categories: music
 thumbnail: assets/img/rodec-mx180/meters-and-controls.png
@@ -10,7 +10,7 @@ thumbnail: assets/img/rodec-mx180/meters-and-controls.png
 
 <div class="row mt-5">
     <div class="col-sm mt-3 mt-md-0">
-        <div class="djset-embed">
+        <div class="video-embed">
             <iframe
                 title="SoundCloud player"
                 scrolling="no"
@@ -24,9 +24,9 @@ thumbnail: assets/img/rodec-mx180/meters-and-controls.png
 
 <div class="djset-tracklist">
 
-New oldschool and short goa set. This one is made of tracks I listen recently but without the occasion of mixing :)
+A short, old-school Goa set. These are tracks I’ve been listening to lately but hadn’t had a chance to mix :)
 
-Enjoy, tracklist here:
+Enjoy! Here’s the tracklist.
 
 <ol class="tracklist">
     <li><span class="timecode">00:00:00</span> Quench - Dreams (Crunched Up mix)</li>

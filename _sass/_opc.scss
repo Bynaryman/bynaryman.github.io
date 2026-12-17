@@ -1,42 +1,61 @@
-.opc-lectures > li {
-  grid-template-columns: 3.5rem minmax(16rem, 1fr) 3.5rem 3rem repeat(3, 4.5rem);
-  column-gap: 0.85rem;
-  row-gap: 0.4rem;
-}
-
-.opc-lectures .opc-lecture-title {
-  justify-self: start;
-}
-
-.nunix-lectures > li {
-  grid-template-columns: 3.5rem minmax(12rem, 1fr) 3.5rem 3rem repeat(4, 4.5rem);
-}
-
-.opc-lectures > li > a {
-  white-space: nowrap;
-  justify-self: start;
-}
-
-@media (max-width: 760px) {
-  .opc-lectures > li,
-  .nunix-lectures > li {
-    grid-template-columns: repeat(5, max-content);
-    column-gap: clamp(0.25rem, 1.8vw, 0.65rem);
+.post article > .opc-lectures {
+  margin-block: 1.15rem;
+  background: var(--surface);
+  border-block: var(--outline);
+  > li {
+    display: flex;
+    gap: 0.6rem 0.8rem;
+    flex-wrap: wrap;
+    padding: 0.75rem 1rem;
+    &:last-child {
+      border-bottom: 0;
+    }
+    &:nth-child(even) {
+      background: var(--inset);
+    }
   }
-
-  .opc-lectures .latest-posts-date,
-  .opc-lectures .opc-lecture-title {
-    grid-column: 1 / -1;
+  .latest-posts-date {
+    min-width: 3.25rem;
   }
-}
-
-@media (max-width: 380px) {
-  .opc-lectures > li,
-  .nunix-lectures > li {
-    grid-template-columns: repeat(4, max-content);
+  .opc-lecture-title {
+    margin-right: auto;
+    color: var(--ink);
   }
-
-  .opc-lectures > li > a:first-of-type {
-    grid-column: 1 / -1;
+  a {
+    font: 600 0.85rem/1.8 var(--mono);
+    white-space: nowrap;
+    min-width: 4.1rem;
+    text-align: center;
+    &:first-of-type {
+      min-width: 3rem;
+    }
+    &:nth-of-type(2) {
+      min-width: 2rem;
+    }
+  }
+  @media (max-width: 939px) {
+    > li {
+      padding-inline: 0.75rem;
+    }
+    .opc-lecture-title {
+      flex: 1 1 calc(100% - 5rem);
+    }
+    a {
+      min-width: 0;
+    }
+  }
+  @media (max-width: 519px) {
+    > li {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .latest-posts-date,
+    .opc-lecture-title {
+      grid-column: 1 / -1;
+    }
+    a {
+      padding-block: 0.3rem;
+      text-align: left;
+    }
   }
 }

@@ -1,7 +1,7 @@
 ---
 layout: default
 permalink: /blog/
-title: blog
+title: Blog
 nav: true
 nav_order: 1
 pagination:
@@ -23,44 +23,32 @@ pagination:
 
 {% if blog_name_size > 0 or blog_description_size > 0 %}
 
-  <div class="header-bar blog-index-header">
-    <h1>{{ site.blog_name }}</h1>
-    <p>{{ site.blog_description }}</p>
-  </div>
+  <header class="post-header">
+    <h1 class="post-title">{{ site.blog_name }}</h1>
+    <p class="post-description">{{ site.blog_description }}</p>
+  </header>
   {% endif %}
 
 {% if site.display_tags or site.display_categories %}
 
-  <nav class="blog-topics" aria-label="Browse by topic">
-    <h2>Browse by topic</h2>
-    <div class="tag-category-list">
-    <ul class="p-0 m-0">
-      {% for tag in site.display_tags %}
-        <li>
-          <i class="fa-solid fa-hashtag fa-sm"></i> <a href="{{ tag | slugify | prepend: '/blog/tag/' | relative_url }}">{{ tag }}</a>
-        </li>
-        {% unless forloop.last %}
-          <li aria-hidden="true">&bull;</li>
-        {% endunless %}
-      {% endfor %}
-      {% if site.display_categories.size > 0 and site.display_tags.size > 0 %}
-        <li aria-hidden="true">&bull;</li>
-      {% endif %}
+  <details class="blog-topics">
+    <summary>Browse by topic <span>({{ site.display_tags.size }} tags)</span></summary>
+    <nav aria-label="Browse by topic">
       {% for category in site.display_categories %}
-        <li>
-          <i class="fa-solid fa-tag fa-sm"></i> <a href="{{ category | slugify | prepend: '/blog/category/' | relative_url }}">{{ category }}</a>
-        </li>
-        {% unless forloop.last %}
-          <li aria-hidden="true">&bull;</li>
-        {% endunless %}
+        <a href="{{ category | slugify | prepend: '/blog/category/' | relative_url }}">{{ category }}</a>
       {% endfor %}
-    </ul>
-    </div>
-  </nav>
+      <div class="post-card__tags">
+        {% for tag in site.display_tags %}
+          <a href="{{ tag | slugify | prepend: '/blog/tag/' | relative_url }}">#{{ tag }}</a>
+        {% endfor %}
+      </div>
+    </nav>
+  </details>
   {% endif %}
 
 {% assign featured_posts = site.posts | where: "featured", true %}
 {% if featured_posts.size > 0 %}
+
   <h2 class="accent-heading">Featured posts</h2>
   <ul class="post-cards post-cards--latest">
     {% for post in featured_posts %}
@@ -70,10 +58,11 @@ pagination:
 {% endif %}
 
 {% if page.pagination.enabled %}
-  {% assign postlist = paginator.posts %}
+{% assign postlist = paginator.posts %}
 {% else %}
-  {% assign postlist = site.posts %}
+{% assign postlist = site.posts %}
 {% endif %}
+
 <ul class="post-cards">
   {% for post in postlist %}
     <li>{% include post_card.liquid post=post %}</li>
@@ -81,6 +70,7 @@ pagination:
 </ul>
 
 {% if page.pagination.enabled %}
-  {% include pagination.liquid %}
+{% include pagination.liquid %}
 {% endif %}
+
 </div>

@@ -1,10 +1,10 @@
 ---
 layout: page
-title: research
+title: Research
 permalink: /research/
 nav: true
 nav_order: 6
-description: Computer arithmetic, compilation, and physical implementation
+description: Computer arithmetic, compilation, and physical implementation.
 ---
 
 My research concerns the representation, transformation, and implementation of numerical computations. I study how arithmetic choices affect accuracy, energy, throughput, and circuit area.

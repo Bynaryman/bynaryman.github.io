@@ -1,137 +1,171 @@
-// Shared geometry and readable content; theme colours remain in _retro.scss.
-.skip-link {
-  position: fixed;
-  top: -5rem;
-  left: 1rem;
-  z-index: 5000;
-  padding: 0.75rem;
-  background: var(--global-bg-color);
-}
-.skip-link:focus {
-  top: 1rem;
-}
-:focus-visible {
-  outline: 2px solid var(--global-theme-color);
-  outline-offset: 4px;
-}
 .about-intro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 28%);
-  gap: 0.9rem 2rem;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) clamp(230px, 28%, 315px);
+  align-items: start;
+  gap: 1.35rem clamp(1.5rem, 3vw, 2.75rem);
   margin-bottom: 2rem;
+  .post-header {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .desc {
+    color: var(--plum);
+    font-weight: 600;
+  }
+  .about-copy {
+    padding: clamp(0.9rem, 1.65vw, 1.35rem);
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
 }
-.about-intro .profile {
-  width: 100%;
-  margin: 0;
+.about-copy,
+.profile figure {
+  background: var(--surface);
+  border: var(--outline);
+  box-shadow: var(--shadow);
 }
-.about-copy {
-  max-width: 72ch;
+.profile {
+  figure {
+    margin-bottom: 0.75rem;
+  }
+  img {
+    width: 100%;
+  }
+  .caption {
+    padding: 0.6rem 0.5rem;
+    margin: 0;
+    font-size: 0.79rem;
+    text-align: center;
+    color: var(--ink);
+  }
 }
-.about-intro .profile figure { margin: 0; }
-.about-intro .profile-caption {
-  grid-column: 2;
-  font-family: var(--retro-ui-stack);
-  font-size: 0.85rem;
-  line-height: 1.5;
-}
-.about-intro .profile-caption p { margin: 0; }
-.post article > p,
-.post article > ul,
-.post article > ol {
-  max-width: 78ch;
-}
-figure img {
-  max-width: 100%;
-  height: auto;
-}
-video {
-  max-width: 100%;
-  height: auto;
-}
-.projects .card figure {
-  margin: 0;
-}
-.projects .card-img-top {
-  height: 200px;
-  object-fit: contain;
-}
-.projects .card-title {
-  font-size: 1.3rem;
-}
-.cv h3.title {
-  font-size: 1.05rem;
-}
-.more-authors {
-  border: 0;
-  background: transparent;
-  color: var(--global-theme-color);
-  padding: 0;
-  font: inherit;
-  text-decoration: underline;
-}
-.caption p:last-child {
-  margin-bottom: 0;
+.contact-icons {
+  max-width: 15rem;
+  margin-inline: auto;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.12rem;
+  a {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    font-size: 1.18rem;
+    text-decoration: none;
+    color: var(--ink);
+    &:hover,
+    &:focus-visible {
+      color: var(--link);
+    }
+    &:is(:hover, :focus-visible):not([data-dismissed])::after {
+      content: attr(aria-label);
+      position: absolute;
+      bottom: 100%;
+      z-index: 1;
+      padding: 0.3rem 0.5rem;
+      color: var(--on-link);
+      background: var(--link);
+      border: var(--outline);
+      font: 0.78rem var(--mono);
+      max-width: 10rem;
+      white-space: normal;
+      width: max-content;
+    }
+  }
 }
 @media (max-width: 767px) {
   .about-intro {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .about-intro .profile {
-    max-width: 260px;
+  .profile {
+    max-width: 270px;
     justify-self: center;
   }
-  .about-intro .profile-caption {
-    grid-column: 1;
-    justify-self: center;
-    margin-top: -0.6rem;
-  }
-  .shell-stage {
-    padding-top: 1rem;
-  }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-body.sticky-bottom-footer {
-  min-height: 100vh;
+.home-section-heading,
+.projects .category,
+h2.bibliography,
+.cv section > h2,
+.related-posts h2 {
   display: flex;
-  flex-direction: column;
-  padding-bottom: 0;
-}
-body.sticky-bottom-footer .shell-stage {
-  flex: 1;
-}
-
-#navbar .theme-switcher {
-  align-self: flex-end;
-}
-
-// Bootstrap rows need room for their negative gutters at narrow widths.
-.shell-panel {
-  padding-inline: 1rem;
-}
-
-.post-header .post-title.cv-heading {
-  display: inline-flex;
   align-items: center;
-  gap: 0.5em;
+  gap: 0.9rem;
+  margin: 1.6rem 0 0.75rem;
+  &::after {
+    content: "";
+    flex: 1;
+    border-top: var(--rule);
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
 }
-
-.cv-heading .cv-download {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  font-size: 0.65em;
-  text-decoration: none;
+.project-docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.25rem;
+  margin-top: 1rem;
+  font: 0.87rem/1.5 var(--mono);
+}
+.projects {
+  .card {
+    border: none;
+    background: transparent;
+  }
+  figure {
+    margin: 0;
+  }
+  .card-img-top {
+    background: #fff;
+    object-fit: contain;
+    height: 190px;
+  }
+  .project-tool-logo .card-img-top {
+    padding: 2rem 1rem;
+  }
+  .card-body {
+    padding: 1rem 0 0.6rem;
+  }
+  .card-title {
+    margin: 0 0 0.4rem;
+  }
+  .card-text {
+    font-size: 0.93em;
+    margin-bottom: 0.5rem;
+  }
+  .project-source {
+    font: 0.85rem var(--mono);
+  }
+}
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.5rem;
+  .metric-card--wide {
+    grid-column: 1 / -1;
+  }
+  h3 {
+    margin: 0 0 0.65rem;
+  }
+  a {
+    display: block;
+    border: var(--outline);
+    box-shadow: var(--shadow);
+    // The snapshots embed a fixed light color scheme.
+    background: white;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
 }

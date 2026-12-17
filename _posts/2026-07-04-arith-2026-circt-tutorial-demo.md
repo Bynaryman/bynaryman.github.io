@@ -8,7 +8,7 @@ categories: science
 thumbnail: assets/img/arith-2026-tutorial/openroad-arith-placement.png
 ---
 
-At [ARITH 2026](https://www.arith2026.org/), I was happy to co-run the tutorial **Optimizing Datapath Circuits with MLIR and CIRCT** with [Sam Coward](https://github.com/cowardsa). The tutorial was part of the [ARITH tutorial day](https://www.arith2026.org/tutorial_day.html), on Saturday June 27, 2026, and focused on a question I care about a lot: how compiler infrastructure can make hardware design more inspectable, transformable, and testable.
+At [ARITH 2026](https://www.arith2026.org/), I was happy to co-run the tutorial **Optimizing Datapath Circuits with MLIR and CIRCT** with [Sam Coward](https://github.com/cowardsa). The tutorial was part of the [ARITH tutorial day](https://www.arith2026.org/tutorial_day.html), on Saturday, June 27, 2026, and focused on a question I care about a lot: how compiler infrastructure can make hardware design more inspectable, transformable, and testable.
 
 The hands-on material is available here:
 [cowardsa/CIRCT_TUTORIAL_2026](https://github.com/cowardsa/CIRCT_TUTORIAL_2026).
@@ -40,7 +40,7 @@ I liked this format because it made CIRCT feel less like a large infrastructure 
 
 ## The Demo
 
-During the ARITH demo session on Monday June 29, 2026, I also showed **Printing Mathematical Intent onto Silicon with Emeraude-MLIR, HAriCo, and OpenROAD**, listed in the [ARITH program](https://www.arith2026.org/program.html#demo-session).
+During the ARITH demo session on Monday, June 29, 2026, I also showed **Printing Mathematical Intent onto Silicon with Emeraude-MLIR, HAriCo, and OpenROAD**, listed in the [ARITH program](https://www.arith2026.org/program.html#demo-session).
 
 The pitch was deliberately direct: I want to keep mathematical intent visible long enough that it can influence the silicon we eventually generate. The demo connected three parts of my current stack:
 
@@ -69,14 +69,14 @@ For the visual part, I showed an OpenROAD placement animation from a generated s
                 frameborder="0"
                 allowfullscreen
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                title="ARITH Demo Systolic array 6x7 FloPoCo with modified OpenROAD"
+                title="ARITH Demo Systolic array 6×7 FloPoCo with modified OpenROAD"
                 src="https://www.youtube.com/embed/JVrL7V2_sT0">
             </iframe>
         </div>
     </div>
 </div>
 <div class="caption text-center mt-2">
-    The showoff part: a 6x7 FloPoCo systolic-array placement run turned into a small OpenROAD animation.
+    The show-off part: a 6×7 FloPoCo systolic-array placement run turned into a small OpenROAD animation.
 </div>
 
 <div class="row mt-4">

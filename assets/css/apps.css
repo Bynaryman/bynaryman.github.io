@@ -1,36 +1,29 @@
 .app-feature {
   display: grid;
   grid-template-columns: 1fr 1.18fr;
-  border: 1px solid var(--retro-divider);
-  background: var(--retro-panel);
+  border: var(--outline);
+  background: var(--surface);
   margin: 1.5rem 0 2rem;
 }
 .app-feature-copy {
   padding: 1.6rem;
 }
 .app-feature h2 {
-  font-size: 2.4rem;
+  font-size: var(--title-size);
   line-height: 1.1;
-  margin: 0.7rem 0 1.2rem;
+  margin: 0.8rem 0 1.2rem;
 }
 .app-category {
-  font-family: var(--retro-mono-stack);
-  font-size: 0.7rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
   line-height: 1.8;
   letter-spacing: 0.04em;
 }
 .app-lead {
-  font-size: 1.4rem;
+  font-size: var(--section-size);
   line-height: 1.45;
 }
-.app-feature mark,
-.app-manifesto mark {
-  color: inherit;
-  background: rgba(85, 135, 255, 0.22);
-  padding: 0 0.2em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
+
 .app-byline {
   font-size: 0.95rem;
   margin-top: 1rem;
@@ -42,9 +35,9 @@
   margin-top: 1rem;
 }
 .app-tags span {
-  border: 1px solid var(--retro-divider);
+  border: var(--outline);
   padding: 0.25rem 0.5rem;
-  font: 0.65rem var(--retro-mono-stack);
+  font: 0.8rem var(--mono);
 }
 .app-tags span:first-child {
   background: var(--global-theme-color);
@@ -58,13 +51,7 @@
   flex-wrap: wrap;
   margin: 1.5rem 0;
 }
-.app-launch {
-  display: inline-block;
-  border: 2px solid currentColor;
-  padding: 0.65rem 1rem;
-  box-shadow: 4px 4px var(--retro-divider);
-  font-weight: bold;
-}
+
 .app-requirements {
   font-size: 0.9rem;
   line-height: 1.6;
@@ -73,16 +60,16 @@
 .app-preview {
   display: flex;
   align-items: center;
-  border-left: 1px solid var(--retro-divider);
-  background: rgba(85, 135, 255, 0.08);
+  border-left: 1px solid var(--line);
+  background: var(--inset);
   padding: 1rem;
 }
 .app-preview img {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--retro-divider);
-  box-shadow: 6px 6px var(--retro-divider);
+  border: var(--outline);
+  box-shadow: var(--shadow);
 }
 .app-capabilities {
   display: grid;
@@ -91,26 +78,22 @@
   margin-bottom: 2rem;
 }
 .app-capabilities section {
-  border-top: 2px solid var(--retro-divider);
+  border-top: 2px solid var(--line);
   padding-top: 1rem;
 }
 .app-capabilities h3 {
-  font-family: var(--retro-mono-stack);
+  font-family: var(--mono);
   font-size: 1rem;
 }
 .app-capabilities p {
-  font-size: 1.1rem;
+  font-size: 1em;
   line-height: 1.65;
 }
-.app-capabilities kbd {
-  background: var(--retro-panel);
-  color: inherit;
-  border: 1px solid var(--retro-divider);
-}
+
 .app-manifesto {
   border-left: 4px solid var(--global-theme-color);
   padding: 1.25rem 1.5rem;
-  background: var(--retro-panel);
+  background: var(--surface);
   margin: 2rem 0;
 }
 .app-manifesto h2 {
@@ -126,13 +109,13 @@
   margin-bottom: 0;
 }
 .app-signature span {
-  opacity: 0.75;
+  color: var(--muted);
   font-size: 0.8rem;
 }
 .app-guide {
-  border-top: 1px solid var(--retro-divider);
-  border-bottom: 1px solid var(--retro-divider);
-  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.5rem;
   margin: 2rem 0;
   scroll-margin-top: 90px;
 }
@@ -148,7 +131,7 @@
   font-weight: normal;
 }
 .app-guide h3 {
-  margin-top: 1.4rem;
+  margin-top: var(--section-size);
 }
 .app-more {
   display: flex;
@@ -165,7 +148,7 @@
   }
   .app-preview {
     border-left: 0;
-    border-top: 1px solid var(--retro-divider);
+    border-top: 1px solid var(--line);
   }
 }
 @media (max-width: 720px) {
@@ -180,7 +163,7 @@
     padding: 1rem;
   }
   .app-category {
-    font-size: 0.6rem;
+    font-size: 0.8rem;
   }
   .app-manifesto {
     padding: 1rem;

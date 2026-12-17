@@ -11,3 +11,7 @@ assets/plotly/demo.html
 assets/courses/**
 lighthouse_results/**
 _posts/2015-10-20-math.md
+
+# Local tooling and GLSL sources, which Prettier misidentifies as JavaScript.
+.venv/
+**/*.frag

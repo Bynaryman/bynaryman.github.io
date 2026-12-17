@@ -19,7 +19,7 @@
     {% if include.title %}
       title="{{ include.title | escape }}"
     {% endif %}
-    {% if include.zoomable %}
+    {% if include.zoomable or page.collection == 'projects' %}
       data-zoomable data-zoom-src="{{ include.path | relative_url }}"
     {% endif %}
     loading="{{ include.loading | default: 'lazy' }}"

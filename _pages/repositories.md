@@ -1,7 +1,7 @@
 ---
 layout: page
 permalink: /repositories/
-title: repositories
+title: Repositories
 description: Research software, source repositories, and upstream contributions.
 nav: true
 nav_order: 4
