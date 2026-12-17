@@ -379,7 +379,7 @@ body.starting > :is(header,.layout,#storageWarning){display:none}
 #batches small{display:block;color:var(--muted);font-size:12px}
 #refInput{max-width:100%}
 .localNotice{border-top:1px solid #c8bca9;margin-top:24px;padding-top:19px;color:var(--muted);display:flex;gap:11px;font-size:13px;line-height:1.55}
-.localNotice b,.localNotice .icon{color:var(--plum)}
+#localRead b,.localNotice .icon{color:var(--plum)}
 .localNotice .icon{margin-top:2px}
 #tests,#compiler,.saveHint{display:none}
 #problem{color:var(--amber)}
@@ -404,10 +404,11 @@ body.starting > :is(header,.layout,#storageWarning){display:none}
    <a id="offline" download="correction-locale.html" title="Télécharger le fichier HTML"><span data-icon="Download"></span>Version hors ligne</a>
   </div>
   <h1>Ouvrir les dépôts</h1>
-  <p>Sélectionne le dossier de ton groupe récupéré avec <code>scp</code> (par exemple <code>21</code>), ou son dossier parent pour plusieurs groupes. Laisse les archives <code>.tar.gz</code> telles quelles.</p>
+  <p>Choisis le dossier de ton groupe récupéré avec <code>scp</code> (par exemple <code>21</code>) ou sélectionne les archives <code>.tar.gz</code> sans les décompresser.</p>
+  <p id="localRead"><b>Les fichiers restent sur ton ordinateur.</b> Si le navigateur affiche « Upload » ou « Téléverser », il demande l’accès aux fichiers sélectionnés. L’outil les lit dans ton navigateur, sans rien envoyer au site.</p>
   <div class="dialogActions" id="pickers">
-   <button id="pickFolder" class="btn primary"><span data-icon="FolderOpen"></span>Choisir un dossier</button>
-   <button id="pickFiles" class="btn">Choisir des archives</button>
+   <button id="pickFolder" class="btn primary" aria-describedby="localRead"><span data-icon="FolderOpen"></span>Choisir un dossier</button>
+   <button id="pickFiles" class="btn" aria-describedby="localRead">Choisir des archives</button>
   </div>
   <input id="folderInput" type="file" webkitdirectory multiple hidden>
   <input id="fileInput" type="file" multiple accept=".tar.gz,.tgz" hidden>
@@ -418,14 +419,14 @@ body.starting > :is(header,.layout,#storageWarning){display:none}
     <div id="batches"></div>
     <details class="referenceChoice">
      <summary>Ajouter un corrigé de référence (facultatif)</summary>
-     <p>Choisis le fichier <code>exam.c</code> du corrigé fourni par l’équipe enseignante.</p>
-     <input id="refInput" type="file" accept=".c">
+     <p><label for="refInput">Choisis le fichier <code>exam.c</code> du corrigé joint au mail.</label> Clique ensuite sur « Commencer ». Les boutons « Corrigé » et « Retour au dépôt » permettent de passer d’une version à l’autre.</p>
+     <input id="refInput" type="file" accept=".c" aria-describedby="localRead">
     </details>
     <p class="warn" id="problem" role="alert"></p>
     <button class="btn primary" id="begin">Commencer <span data-icon="ArrowRight"></span></button>
    </div>
   </div>
-  <div class="localNotice"><span data-icon="HardDrive"></span><div><b>Lecture locale, sans envoi de fichiers</b><br>Le navigateur lit les sources sans les exécuter. Vérifie le nom et le groupe avant de coller dans Excel. Tu peux exporter ta saisie sur ton poste avant de fermer.</div></div>
+  <div class="localNotice"><span data-icon="HardDrive"></span><div>Les sources sont lues sans être exécutées. Pour reprendre plus tard, exporte ta saisie via « Sauvegarde » avant de fermer.</div></div>
  </section>
 </div>
 
