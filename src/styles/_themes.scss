@@ -1,0 +1,98 @@
+// Modus uses warm stock and two inks. Binary keeps its monochrome terminal palette.
+:root {
+  color-scheme: light;
+  --paper: #f7f6f2;
+  --surface: #fffefb;
+  --inset: #ebe8e1;
+  --ink: #1d1926;
+  --muted: #574e5c;
+  --line: #c6c1ba;
+  --edge: #35293d;
+  --cast: #392746;
+  --link: #103ab2;
+  --plum: #721045;
+  --green: #006046;
+  --amber: #85420f;
+  --lavender: #d6bbff;
+  --mustard: #ffd363;
+  --on-color: #1d132b;
+  --on-lavender: var(--on-color);
+  --on-link: var(--surface);
+  --scrim: rgb(32 21 42 / 32%);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #19171f;
+  --surface: #24212b;
+  --inset: #302c38;
+  --ink: #faf6f2;
+  --muted: #d0c6d4;
+  --line: #625968;
+  --edge: #afa3bd;
+  --cast: #07050d;
+  --link: #a7c3ff;
+  --plum: #ffafd9;
+  --green: #92dec0;
+  --amber: #ffc393;
+  --lavender: #ccadff;
+  --mustard: #f3c75e;
+  --on-link: #101935;
+  --scrim: rgb(0 0 0 / 55%);
+}
+
+html[data-theme-variant="binary"] {
+  --paper: #f6f5f0;
+  --surface: #fff;
+  --inset: #e7e6e1;
+  --ink: #111;
+  --muted: #424242;
+  --line: #aaa9a1;
+  --edge: #141414;
+  --cast: #141414;
+  --link: #161616;
+  --plum: #161616;
+  --green: #333;
+  --amber: #333;
+  --lavender: #deddd6;
+  --on-lavender: var(--ink);
+  --mustard: #161616;
+  --on-color: #fff;
+  --on-link: #fff;
+}
+
+html[data-theme-variant="binary"][data-theme="dark"] {
+  --paper: #080808;
+  --surface: #181818;
+  --inset: #272727;
+  --ink: #f4efe4;
+  --muted: #ccc9c2;
+  --line: #5e5c58;
+  --edge: #dad6cc;
+  --cast: #898884;
+  --link: #fff;
+  --plum: #fff;
+  --green: #dfdfde;
+  --amber: #dfdfde;
+  --lavender: #363532;
+  --mustard: #f4efe4;
+  --on-color: #111;
+  --on-link: #111;
+}
+
+// al-folio components and scripts consume these names.
+:root {
+  --global-bg-color: var(--paper);
+  --global-text-color: var(--ink);
+  --global-text-color-light: var(--muted);
+  --global-theme-color: var(--link);
+  --global-hover-color: var(--plum);
+  --global-divider-color: var(--line);
+  --global-card-bg-color: var(--surface);
+  --global-code-bg-color: var(--inset);
+  --global-distill-app-color: var(--muted);
+  --shadow: 3px 3px 0 var(--cast);
+  --rule: 1px solid var(--line);
+  --outline: 1px solid var(--edge);
+  --gutter: clamp(1.125rem, 3vw, 2rem);
+}
