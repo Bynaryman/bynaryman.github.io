@@ -76,6 +76,8 @@ lucide-react/dist/esm/icons/audio-lines.mjs:
 lucide-react/dist/esm/icons/camera.mjs:
 lucide-react/dist/esm/icons/check.mjs:
 lucide-react/dist/esm/icons/chevron-down.mjs:
+lucide-react/dist/esm/icons/chevron-left.mjs:
+lucide-react/dist/esm/icons/chevron-right.mjs:
 lucide-react/dist/esm/icons/disc-3.mjs:
 lucide-react/dist/esm/icons/download.mjs:
 lucide-react/dist/esm/icons/file-spreadsheet.mjs:
@@ -89,6 +91,7 @@ lucide-react/dist/esm/icons/plus.mjs:
 lucide-react/dist/esm/icons/refresh-cw.mjs:
 lucide-react/dist/esm/icons/rotate-ccw.mjs:
 lucide-react/dist/esm/icons/scan-line.mjs:
+lucide-react/dist/esm/icons/scan-search.mjs:
 lucide-react/dist/esm/icons/search.mjs:
 lucide-react/dist/esm/icons/sliders-horizontal.mjs:
 lucide-react/dist/esm/icons/smartphone.mjs:
@@ -96,6 +99,8 @@ lucide-react/dist/esm/icons/sun.mjs:
 lucide-react/dist/esm/icons/trash-2.mjs:
 lucide-react/dist/esm/icons/upload.mjs:
 lucide-react/dist/esm/icons/x.mjs:
+lucide-react/dist/esm/icons/zoom-in.mjs:
+lucide-react/dist/esm/icons/zoom-out.mjs:
 lucide-react/dist/esm/lucide-react.mjs:
   /**
    * @license lucide-react v1.31.0 - ISC
