@@ -1,0 +1,34 @@
+// Only app assets are eligible. Never cache requests to Discogs, credentials or user media.
+const urls = assets.map((path) => new URL(path, self.registration.scope));
+const shell = urls.filter((url) => !url.pathname.includes("/scan/")).map((url) => url.href);
+const allowed = new Set(urls.map((url) => url.href));
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(version).then((cache) => cache.addAll(shell.map((url) => new Request(url, { cache: "reload" })))));
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) if (key.startsWith("groovebin-") && key !== version) await caches.delete(key);
+      await self.clients.claim();
+    })()
+  );
+});
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== location.origin) return;
+  if (url.pathname === new URL(self.registration.scope).pathname) url.pathname += "index.html";
+  url.search = "";
+  if (!allowed.has(url.href)) return;
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(version);
+      const cached = await cache.match(url.href);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(url.href, response.clone()).catch(() => {});
+      return response;
+    })()
+  );
+});
