@@ -37,6 +37,12 @@ Use only `dist-public`: the editor's normal development build can contain privat
 hardware captures. The public build and importer allow only application assets
 and bundled fonts. `apps/tr-rack/release.json` records their SHA-256 checksums.
 
+## Groovebin
+
+The Apps entry links to `/apps/groovebin/`. The site build runs `npm run build:groovebin` after PurgeCSS, using the files in `scripts/groovebin/`. The build bundles the client, the website palettes and typography, and the OCR assets into a standalone app. Run `npm run check` to validate the site. To iterate on the app after the site build, run `npm run build:groovebin` and serve `_site` over localhost. Close pending installed tabs to activate an updated service worker.
+
+The library uses IndexedDB per browser profile. CSV export includes BPM entries and can move a library across devices. The app talks to Discogs directly and holds the user-supplied token only in page memory. Never include a real collection, token or photo in the static bundle or preview image. The install QR code points to `https://bynaryman.github.io/apps/groovebin/`.
+
 ## OPC course material
 
 `_pages/opc.md` is the course landing page, linked from `_pages/courses.md`.
