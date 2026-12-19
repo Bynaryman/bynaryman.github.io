@@ -1,5 +1,5 @@
 import type { Entry, Vinyl } from "./records";
-import { candidate, release, releaseId, searchPlans, type Search, type Detail, type Hits, type Folder } from "./discogs";
+import { candidate, edition, release, releaseId, searchPlans, type Search, type Detail, type Hits, type Folder } from "./discogs";
 
 export type Save = (vinyl: Vinyl, previous?: Entry, push?: boolean) => Promise<void>;
 export type Import = (items: Vinyl[]) => Promise<number>;
@@ -59,7 +59,10 @@ async function run(cmd: Command) {
   }
   if (cmd.action === "search") {
     const id = releaseId(cmd.fields.q);
-    if (id) return { results: [release(await request<Detail>(token, "releases/" + id))], total: 1, page: 1, pages: 1 };
+    if (id) {
+      const detail = edition(await request<Detail>(token, "releases/" + id));
+      return { results: [detail.vinyl], edition: detail, total: 1, page: 1, pages: 1 };
+    }
     for (const { query, via } of searchPlans(cmd.fields, cmd.scanned)) {
       const data = await request<Hits>(token, "database/search?" + query + "&per_page=25&page=" + cmd.page);
       if (data.results.length)
@@ -68,7 +71,7 @@ async function run(cmd: Command) {
     return { results: [], page: 1, pages: 0, total: 0 };
   }
   if (!cmd.id) throw new Error("Enter a Discogs release ID.");
-  if (cmd.action === "release") return { vinyl: release(await request<Detail>(token, "releases/" + cmd.id)) };
+  if (cmd.action === "release") return edition(await request<Detail>(token, "releases/" + cmd.id));
   const id = cmd.id;
   async function addIfMissing() {
     const data = await request<{ releases: unknown[] }>(token, root + "releases/" + id);

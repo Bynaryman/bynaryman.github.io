@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { csvText, parseCSV } from "./lib/csv";
-import { candidate, emptySearch, release, releaseId, searchPlans } from "./lib/discogs";
+import { identify, rankPressings } from "./lib/artwork";
+import { candidate, edition, emptySearch, release, releaseId, searchPlans } from "./lib/discogs";
 import { clues } from "./lib/recognition";
 import { blankTrack, bpm, initialFilters, keyFor, matches, merge, pending, record, tempo } from "./lib/records";
 
@@ -163,4 +164,39 @@ test("tap tempo uses elapsed beats, only plausible numeric values are stored", (
   assert.equal(tempo([1, 1]), "");
   assert.equal(bpm.safeParse("0").success, false);
   assert.equal(bpm.safeParse("abc").success, false);
+});
+
+test("album identification uses matching Discogs page names even without label text", () => {
+  const hints = identify({
+    pagesWithMatchingImages: [
+      { url: "https://discogs.com.example.com/release/123", pageTitle: "Ignore" },
+      { url: "https://www.discogs.com/fr/release/52", pageTitle: "<b>Artist</b> – Sleeve (1994, Vinyl) - Discogs" },
+      { url: "https://www.discogs.com/master/12", pageTitle: "Artist – Sleeve | Releases | Discogs" },
+    ],
+    bestGuessLabels: [{ label: "album cover" }, { label: "Another album vinyl" }],
+    webEntities: [{ description: "LP record" }, { description: "Gramophone record" }],
+  });
+  assert.deepEqual(hints.queries, ["Artist Sleeve", "Another album"]);
+  assert.deepEqual(hints.ids, [52]);
+  assert.deepEqual(rankPressings([{ id: 4 }, { id: 52 }, { id: 6 }], hints.ids), [{ id: 52 }, { id: 4 }, { id: 6 }]);
+  assert.deepEqual(identify({ bestGuessLabels: [{ label: "vinyl record" }] }).queries, []);
+});
+test("photo comparison keeps the release gallery apart from stored records and rejects off-site images", () => {
+  const front = "https://i.discogs.com/cover.jpg",
+    label = "https://i.discogs.com/side-b.jpg";
+  const { vinyl, images } = edition({
+    id: 42,
+    title: "Demo",
+    images: [
+      { uri: "https://i.discogs.com.evil.example/fake" },
+      { uri: front, uri150: front + "-small" },
+      { uri: front },
+      { uri150: label },
+      { uri: "https://st.discogs.com/path/spacer.gif" },
+    ],
+  });
+  assert.deepEqual(images, [front, label]);
+  assert.equal(vinyl.cover, front);
+  assert.ok(!("images" in vinyl));
+  assert.equal(candidate({ id: 42, title: "Demo", cover_image: "https://st.discogs.com/path/spacer.gif", thumb: front }).cover, front);
 });

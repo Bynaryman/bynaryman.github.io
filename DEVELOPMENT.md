@@ -43,6 +43,10 @@ The Apps entry links to `/apps/groovebin/`. The site build runs `npm run build:g
 
 The library uses IndexedDB per browser profile. CSV export includes BPM entries and can move a library across devices. The app talks to Discogs directly and holds the user-supplied token only in page memory. Never include a real collection, token or photo in the static bundle or preview image. The install QR code points to `https://bynaryman.github.io/apps/groovebin/`.
 
+Barcode and text recognition run on the device. After the user enables **Match by artwork**, each new scan sends a resized JPEG to Google Cloud Vision Web Detection with the user's own API key. Keep that key in tab memory only. Compare the suggested vinyl releases using the photos returned by the Discogs release endpoint. Only the chosen cover URL belongs in the library.
+
+The ASCII turntable uses the unmodified Web437 IBM VGA 8×16 font from [VileR’s Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
 ## OPC course material
 
 `_pages/opc.md` is the course landing page, linked from `_pages/courses.md`.

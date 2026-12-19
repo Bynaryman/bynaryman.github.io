@@ -6,9 +6,10 @@ import { discogs, message, type Import, type Save } from "../lib/client";
 import { emptyRecord, type Entry, type Vinyl } from "../lib/records";
 import { Busy, Empty, ErrorNote, Modal, RecordList } from "./ui";
 import { Library, Transfer } from "./library";
-import { Lookup, LiveCamera } from "./lookup";
+import { Lookup, LiveCamera, ArtworkSettings } from "./lookup";
 import { Editor } from "./editor";
 import { listRecords, saveRecords, removeRecord } from "../lib/storage";
+import { Turntable } from "./turntable";
 import { Preferences, Install } from "./phone";
 
 type Tab = "Scan" | "Collection" | "BPM queue";
@@ -30,7 +31,19 @@ function NewBatch({ count }: { count: number }) {
     </div>
   );
 }
-function Scanner({ lookup, manual, takePhoto }: { lookup: (start: Start) => void; manual: () => void; takePhoto: () => void }) {
+function Scanner({
+  lookup,
+  manual,
+  takePhoto,
+  artworkKey,
+  setArtworkKey,
+}: {
+  lookup: (start: Start) => void;
+  manual: () => void;
+  takePhoto: () => void;
+  artworkKey: string;
+  setArtworkKey: (s: string) => void;
+}) {
   const upload = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [short, setShort] = useState(false);
@@ -44,23 +57,10 @@ function Scanner({ lookup, manual, takePhoto }: { lookup: (start: Start) => void
   return (
     <>
       <section className="hero">
-        <div className="deck" aria-hidden="true">
-          <div className="vinyl">
-            <div className="grooves" />
-            <div className="runout" />
-            <img src="./label.svg" alt="" />
-          </div>
-          <div className="target">
-            <i />
-            <i />
-            <i />
-            <i />
-            <div className="beam" />
-          </div>
-        </div>
+        <Turntable />
         <div className="hero-content">
           <h1>Scan a record</h1>
-          <p>Photograph the label, sleeve or barcode to find the exact pressing on Discogs.</p>
+          <p>Compare your photo with Discogs sleeves and labels.</p>
           <div className="actions">
             <button className="primary" onClick={takePhoto}>
               <Camera />
@@ -71,6 +71,7 @@ function Scanner({ lookup, manual, takePhoto }: { lookup: (start: Start) => void
               Upload image
             </button>
           </div>
+          <ArtworkSettings enabled={!!artworkKey} update={setArtworkKey} />
           <input
             ref={upload}
             hidden
@@ -120,6 +121,7 @@ function Scanner({ lookup, manual, takePhoto }: { lookup: (start: Start) => void
 export default function Groovebin() {
   const [tab, setTab] = useState<Tab>("Scan"),
     [panel, setPanel] = useState<Panel>(null);
+  const [artworkKey, setArtworkKey] = useState("");
   const [lookup, setLookup] = useState<Start | null>(null);
   const [editor, setEditor] = useState<{ item: Vinyl; previous?: Entry; manual?: boolean } | null>(null);
   const [records, setRecords] = useState<Entry[]>([]),
@@ -207,8 +209,7 @@ export default function Groovebin() {
       <header className="site-header">
         <div className="wrap header-inner">
           <button className="brand plain" aria-label="Groovebin home" onClick={() => navigate("Scan")}>
-            <img alt="" src="./favicon.svg" />
-            Groovebin
+            Groove<span>bin</span>
           </button>
           <nav aria-label="Main">
             {tabs.map(([name, Icon]) => (
@@ -238,7 +239,7 @@ export default function Groovebin() {
         )}
         {tab === "Scan" ? (
           <>
-            <Scanner lookup={setLookup} takePhoto={takePhoto} manual={() => manual()} />
+            <Scanner artworkKey={artworkKey} setArtworkKey={setArtworkKey} lookup={setLookup} takePhoto={takePhoto} manual={() => manual()} />
             <div className="heading recent">
               <h2>Recently added</h2>
               <NewBatch count={count} />
@@ -316,6 +317,8 @@ export default function Groovebin() {
       {lookup && (
         <Lookup
           start={lookup}
+          artworkKey={artworkKey}
+          setArtworkKey={setArtworkKey}
           close={() => setLookup(null)}
           username={username}
           connected={setUsername}

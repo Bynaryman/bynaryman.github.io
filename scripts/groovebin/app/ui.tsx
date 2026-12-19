@@ -97,10 +97,9 @@ export function RecordList({ records, open }: { records: Entry[]; open: (r: Entr
 export function Empty({ onImport }: { onImport: () => void }) {
   return (
     <div className="empty">
-      <img alt="" src="./crate.svg" />
       <div>
         <h3>No records yet</h3>
-        <p>Scan your first record or import your Discogs collection.</p>
+        <p>Import your Discogs collection or scan a record.</p>
       </div>
       <button className="outline" onClick={onImport}>
         <FileSpreadsheet />
