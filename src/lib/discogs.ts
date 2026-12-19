@@ -10,7 +10,8 @@ export const emptySearch = {
   barcode: "",
 };
 export type Search = typeof emptySearch;
-export type SearchPage = { results: Vinyl[]; pages: number; page: number; total: number; via?: string };
+export type Edition = { vinyl: Vinyl; images: string[] };
+export type SearchPage = { results: Vinyl[]; pages: number; page: number; total: number; via?: string; edition?: Edition };
 export const releaseUrl = (id: number) => "https://www.discogs.com/release/" + id;
 
 type Artist = { name: string; anv?: string; join?: string };
@@ -34,7 +35,7 @@ type DiscogsRelease = {
   country?: string;
   year?: number;
   identifiers?: { type: string; value: string }[];
-  images?: { uri: string }[];
+  images?: { uri?: string; uri150?: string; type?: string }[];
   tracklist?: Cut[];
   cover_image?: string;
   thumb?: string;
@@ -52,7 +53,17 @@ const artistNames = (list: Artist[] = []) =>
   list
     .map((a, i) => (a.anv || a.name).replace(/ \(\d+\)$/, "") + (i === list.length - 1 ? "" : a.join && a.join !== "," ? " " + a.join + " " : ", "))
     .join("");
-const cover = (url = "") => (/^https:\/\/(?:[a-z0-9-]+\.)*discogs\.com\//i.test(url) ? url : "");
+const cover = (url = "") => (/^https:\/\/(?:[a-z0-9-]+\.)*discogs\.com\//i.test(url) && !/\/spacer\.gif(?:[?#]|$)/i.test(url) ? url : "");
+
+// Keep the full set in the open comparison only. The catalog stores one cover.
+function gallery(data: DiscogsRelease) {
+  const images = (data.images || []).map((image) => cover(image.uri) || cover(image.uri150)).filter(Boolean);
+  if (!images.length) images.push(cover(data.cover_image) || cover(data.thumb));
+  return [...new Set(images.filter(Boolean))];
+}
+export function edition(data: DiscogsRelease): Edition {
+  return { vinyl: release(data), images: gallery(data) };
+}
 const formats = (list: Format[] = []) =>
   list.map((f) => (Number(f.qty) > 1 ? f.qty + "× " : "") + [f.name, ...(f.descriptions || []), f.text].filter(Boolean).join(", ")).join(" / ");
 
@@ -83,7 +94,7 @@ export function release(data: DiscogsRelease): Vinyl {
     barcode: values("Barcode")[0] || "",
     matrix: values("Matrix / Runout").join(" • ").slice(0, 1200),
     tracks: cuts(data.tracklist || []),
-    cover: cover(data.images?.[0]?.uri || data.cover_image || data.thumb),
+    cover: gallery(data)[0] || "",
   };
 }
 export function candidate(hit: SearchResult): Vinyl {
@@ -98,7 +109,7 @@ export function candidate(hit: SearchResult): Vinyl {
     label: hit.label?.[0] || "",
     catalog: hit.catno || "",
     format: hit.format?.join(", ") || "",
-    cover: cover(hit.cover_image || hit.thumb),
+    cover: cover(hit.cover_image) || cover(hit.thumb),
     genre: hit.genre?.join(", ") || "",
     style: hit.style?.join(", ") || "",
     barcode: hit.barcode?.[0] || "",

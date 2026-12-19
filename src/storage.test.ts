@@ -21,7 +21,7 @@ test("local library retains edits across repeated 110-record imports and rejects
   assert.equal((await listRecords()).length, 109);
 });
 
-test("remote requests are limited to Discogs, with an in-memory token and no duplicate writes", async (t) => {
+test("the catalog client contacts only Discogs, with an in-memory token and no duplicate writes", async (t) => {
   let count = 0;
   t.mock.method(globalThis, "fetch", async (raw: string, init: RequestInit) => {
     const url = new URL(raw);
