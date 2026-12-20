@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { record } from "./lib/records";
+import { emptySearch, type SearchPage } from "./lib/discogs";
 import { listRecords, saveRecords, removeRecord } from "./lib/storage";
 import { discogs, getProfile, restoreProfile } from "./lib/client";
 import { readLogin, forgetLogin, saveLogin } from "./lib/login";
@@ -105,4 +106,35 @@ test("forgetting an older sign-in cannot erase its replacement", async () => {
   await forgetLogin(old);
   assert.equal((await readLogin())?.id, latest);
   await forgetLogin(latest);
+});
+
+test("autocomplete retries a free-text query only when the catalog search misses", async (t) => {
+  const calls: string[][] = [];
+  t.mock.method(globalThis, "fetch", async (raw: string, init: RequestInit) => {
+    const url = new URL(raw);
+    assert.equal(init.method, "GET");
+    if (url.pathname === "/oauth/identity") return Response.json({ username: "tester" });
+    assert.equal(url.pathname, "/database/search");
+    const q = url.searchParams.get("q") || "";
+    const cat = url.searchParams.get("catno") || "";
+    calls.push([q, cat]);
+    const results = cat === "AB12" ? [] : [{ id: 1, title: "Test - Title", catno: cat || "AB-12", cover_image: "https://i.discogs.com/test.jpg" }];
+    return Response.json({ results, pagination: { pages: 1, items: results.length } });
+  });
+  await discogs({ action: "connect", token: "test-only" });
+  try {
+    const search = (q: string, signal?: AbortSignal) =>
+      discogs<SearchPage>({ action: "search", fields: { ...emptySearch, q }, scanned: false, page: 1, signal });
+    const data = await search("test AB12");
+    assert.equal(data.results[0].cover, "https://i.discogs.com/test.jpg");
+    assert.equal((await search("test AB13")).results[0].catalog, "AB13");
+    await assert.rejects(search("test AB14", AbortSignal.abort()), { name: "AbortError" });
+    assert.deepEqual(calls, [
+      ["test", "AB12"],
+      ["test AB12", ""],
+      ["test", "AB13"],
+    ]);
+  } finally {
+    await discogs({ action: "disconnect" });
+  }
 });

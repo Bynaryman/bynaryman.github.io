@@ -1,6 +1,6 @@
 import type { Entry, Vinyl } from "./records";
 import { saveLogin, readLogin, forgetLogin, type Login } from "./login";
-import { candidate, edition, release, releaseId, searchPlans, type Search, type Detail, type Hits, type Folder } from "./discogs";
+import { candidate, edition, rankCatalog, release, releaseId, searchPlans, type Search, type Detail, type Hits, type Folder } from "./discogs";
 
 export type Save = (vinyl: Vinyl, previous?: Entry, push?: boolean) => Promise<void>;
 export type Import = (items: Vinyl[]) => Promise<number>;
@@ -50,7 +50,9 @@ async function remember(login: Login) {
     throw new Error("Couldn’t save the token in this browser. Uncheck Remember on this device to connect for this tab.");
   }
 }
-async function request<T>(token: string, path: string, method = "GET"): Promise<T> {
+async function request<T>(token: string, path: string, method = "GET", signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
+  const timeout = AbortSignal.timeout(20000);
   const response = await fetch("https://api.discogs.com/" + path, {
     method,
     redirect: "error",
@@ -58,7 +60,7 @@ async function request<T>(token: string, path: string, method = "GET"): Promise<
     credentials: "omit",
     referrerPolicy: "no-referrer",
     headers: { Accept: "application/json", Authorization: "Discogs token=" + token },
-    signal: AbortSignal.timeout(20000),
+    signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
   }).catch(() => {
     throw new Error("Discogs is unreachable. Check your connection and try again.");
   });
@@ -78,8 +80,8 @@ type Command =
   | { action: "connect"; token: string; remember?: boolean }
   | { action: "remember"; enabled: boolean }
   | { action: "disconnect" }
-  | { action: "search"; fields: Search; page: number; scanned: boolean }
-  | { action: "release" | "push"; id: number | null }
+  | { action: "search"; fields: Search; page: number; scanned: boolean; signal?: AbortSignal }
+  | { action: "release" | "push"; id: number | null; signal?: AbortSignal }
   | { action: "collection"; page: number };
 
 async function run(cmd: Command) {
@@ -123,18 +125,24 @@ async function run(cmd: Command) {
   if (cmd.action === "search") {
     const id = releaseId(cmd.fields.q);
     if (id) {
-      const detail = edition(await request<Detail>(token, "releases/" + id));
+      const detail = edition(await request<Detail>(token, "releases/" + id, "GET", cmd.signal));
       return { results: [detail.vinyl], edition: detail, total: 1, page: 1, pages: 1 };
     }
     for (const { query, via } of searchPlans(cmd.fields, cmd.scanned)) {
-      const data = await request<Hits>(token, "database/search?" + query + "&per_page=25&page=" + cmd.page);
+      const data = await request<Hits>(token, "database/search?" + query + "&per_page=25&page=" + cmd.page, "GET", cmd.signal);
       if (data.results.length)
-        return { results: data.results.map(candidate), page: cmd.page, pages: data.pagination.pages, total: data.pagination.items, via };
+        return {
+          results: rankCatalog(data.results.map(candidate), cmd.fields),
+          page: cmd.page,
+          pages: data.pagination.pages,
+          total: data.pagination.items,
+          via,
+        };
     }
     return { results: [], page: 1, pages: 0, total: 0 };
   }
   if (!cmd.id) throw new Error("Enter a Discogs release ID.");
-  if (cmd.action === "release") return edition(await request<Detail>(token, "releases/" + cmd.id));
+  if (cmd.action === "release") return edition(await request<Detail>(token, "releases/" + cmd.id, "GET", cmd.signal));
   const id = cmd.id;
   async function addIfMissing() {
     const data = await request<{ releases: unknown[] }>(token, root + "releases/" + id);

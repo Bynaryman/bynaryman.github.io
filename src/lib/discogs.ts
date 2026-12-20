@@ -127,6 +127,23 @@ export function releaseId(value: string) {
   return match && Number.isSafeInteger(+match[1]) ? +match[1] : null;
 }
 
+const compact = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+// Discogs indexes catalog numbers separately from keywords. Preserve the
+// original query as a fallback for band names that resemble catalog codes.
+export function splitCatalog(q: string) {
+  const match = /(?:^|\s)([a-z]{2,6})([-./ ]?)(\d{2,7}[a-z]?)(?=\s|$)/i.exec(q);
+  if (!match || (match[2] === " " && (/^(19|20)\d{2}$/.test(match[3]) || (q.trim() === match[0].trim() && match[1].length > 4)))) return;
+  return { catalog: compact(match[0]), q: q.replace(match[0], " ").trim().replace(/\s+/g, " ") };
+}
+
+export function rankCatalog(results: Vinyl[], fields: Search) {
+  const catalog = compact(fields.catalog || splitCatalog(fields.q)?.catalog || "");
+  if (!catalog) return results;
+  const exact = (v: Vinyl) => Number(compact(v.catalog) === catalog);
+  return [...results].sort((a, b) => exact(b) - exact(a));
+}
+
 export function searchPlans(fields: Search, scanned: boolean) {
   const base: Record<string, string> = { type: "release", format: "Vinyl" };
   const q = fields.q.trim();
@@ -149,6 +166,10 @@ export function searchPlans(fields: Search, scanned: boolean) {
   if (scanned && barcode) plans.push({ query: clean({ barcode }), via: "barcode" });
   if (scanned && fields.catalog) plans.push({ query: clean({ catno: fields.catalog }), via: "catalog number" });
   if (scanned && q && q !== barcode) plans.push({ query: clean({ q }), via: "label text" });
-  if (!plans.length) plans.push({ query: clean(all), via: "" });
+  if (!scanned && !barcode && !fields.catalog) {
+    const parts = splitCatalog(q);
+    if (parts) plans.push({ query: clean({ ...all, catno: parts.catalog, q: parts.q }), via: "catalog number" });
+  }
+  if (!scanned || !plans.length) plans.push({ query: clean(all), via: "" });
   return plans;
 }
