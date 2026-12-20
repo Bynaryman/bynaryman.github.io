@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AudioLines, Camera, Check, Disc3, ImagePlus, LibraryBig, Plus, ScanLine, Search, SlidersHorizontal, X } from "lucide-react";
+import { Batch } from "./batch";
+import { Layers, AudioLines, Camera, Check, Disc3, ImagePlus, LibraryBig, Plus, ScanLine, Search, SlidersHorizontal, X } from "lucide-react";
 import { discogs, getProfile, subscribeProfile, message, type Import, type Save } from "../lib/client";
 import { emptyRecord, type Entry, type Vinyl } from "../lib/records";
 import { Busy, Empty, ErrorNote, Modal, RecordList } from "./ui";
@@ -20,7 +21,7 @@ const tabs = [
   ["Collection", LibraryBig],
   ["BPM queue", AudioLines],
 ] as const;
-type Panel = "profile" | "csv" | "camera" | null;
+type Panel = "profile" | "csv" | "camera" | "batch" | null;
 type Start = { file?: File; query?: string; advanced?: boolean };
 
 function NewBatch({ count }: { count: number }) {
@@ -37,6 +38,7 @@ function Scanner({
   lookup,
   manual,
   takePhoto,
+  batch,
   artworkKey,
   setArtworkKey,
   username,
@@ -47,6 +49,7 @@ function Scanner({
   lookup: (start: Start) => void;
   manual: () => void;
   takePhoto: () => void;
+  batch: () => void;
   username: string;
   records: Entry[];
   choose: (item: Vinyl, images: string[]) => void;
@@ -124,7 +127,13 @@ function Scanner({
               Upload image
             </button>
           </div>
-          <ArtworkSettings enabled={!!artworkKey} update={setArtworkKey} />
+          <div className="scan-tools">
+            <button type="button" className="plain compact artwork-control" onClick={batch}>
+              <Layers />
+              Batch check
+            </button>
+            <ArtworkSettings enabled={!!artworkKey} update={setArtworkKey} />
+          </div>
           <input
             ref={upload}
             hidden
@@ -275,6 +284,7 @@ export default function Groovebin() {
               artworkKey={artworkKey}
               setArtworkKey={setArtworkKey}
               lookup={setLookup}
+              batch={() => setPanel("batch")}
               takePhoto={takePhoto}
               manual={() => manual()}
             />
@@ -325,6 +335,7 @@ export default function Groovebin() {
           e.target.value = "";
         }}
       />
+      {panel === "batch" && <Batch key={username} username={username} close={() => setPanel(null)} />}
       {panel === "camera" && (
         <Modal title="Take photo" close={() => setPanel(null)}>
           <LiveCamera
