@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AudioLines, Camera, Check, Disc3, ImagePlus, LibraryBig, Plus, ScanLine, Search, SlidersHorizontal, X } from "lucide-react";
-import { discogs, message, type Import, type Save } from "../lib/client";
+import { discogs, getProfile, subscribeProfile, message, type Import, type Save } from "../lib/client";
 import { emptyRecord, type Entry, type Vinyl } from "../lib/records";
 import { Busy, Empty, ErrorNote, Modal, RecordList } from "./ui";
 import { Library, Transfer } from "./library";
@@ -127,8 +127,8 @@ export default function Groovebin() {
   const [records, setRecords] = useState<Entry[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
-  const [notice, setNotice] = useState(""),
-    [username, setUsername] = useState("");
+  const [notice, setNotice] = useState("");
+  const { username, remembered } = useSyncExternalStore(subscribeProfile, getProfile);
   const capture = useRef<HTMLInputElement>(null);
   const count = records.filter((r) => r.source === "new").length;
   useEffect(() => {
@@ -307,7 +307,7 @@ export default function Groovebin() {
           close={() => setPanel(null)}
           transfer={transfer}
           username={username}
-          connected={setUsername}
+          remembered={remembered}
           done={() => {
             setPanel(null);
             navigate("Collection");
@@ -321,7 +321,6 @@ export default function Groovebin() {
           setArtworkKey={setArtworkKey}
           close={() => setLookup(null)}
           username={username}
-          connected={setUsername}
           records={records}
           open={open}
           manual={manual}
@@ -329,16 +328,7 @@ export default function Groovebin() {
         />
       )}
       {editor && (
-        <Editor
-          {...editor}
-          username={username}
-          connected={setUsername}
-          save={save}
-          remove={remove}
-          close={() => setEditor(null)}
-          scanNext={takePhoto}
-          back={!!lookup}
-        />
+        <Editor {...editor} username={username} save={save} remove={remove} close={() => setEditor(null)} scanNext={takePhoto} back={!!lookup} />
       )}
       {notice && (
         <div className="toast" role="status">

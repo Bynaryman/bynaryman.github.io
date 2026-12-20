@@ -50,14 +50,13 @@ type Props = {
   previous?: Entry;
   manual?: boolean;
   username: string;
-  connected: (name: string) => void;
   save: Save;
   remove: (r: Entry) => Promise<void>;
   close: () => void;
   scanNext: () => void;
   back: boolean;
 };
-export function Editor({ item, previous, manual, username, connected, save, remove, close, scanNext, back }: Props) {
+export function Editor({ item, previous, manual, username, save, remove, close, scanNext, back }: Props) {
   const [v, set] = useState(item),
     [editing, setEditing] = useState(!!manual),
     [editingTracks, setEditingTracks] = useState(!!manual);
@@ -165,8 +164,7 @@ export function Editor({ item, previous, manual, username, connected, save, remo
         )}
         {auth && !username && (
           <Connect
-            onConnect={(name) => {
-              connected(name);
+            onConnect={() => {
               setAuth(false);
               if (!previous || !partial) void fetchTracks();
             }}
