@@ -82,8 +82,11 @@ lucide-react/dist/esm/icons/disc-3.mjs:
 lucide-react/dist/esm/icons/download.mjs:
 lucide-react/dist/esm/icons/file-spreadsheet.mjs:
 lucide-react/dist/esm/icons/image-plus.mjs:
+lucide-react/dist/esm/icons/images.mjs:
+lucide-react/dist/esm/icons/layers.mjs:
 lucide-react/dist/esm/icons/library-big.mjs:
 lucide-react/dist/esm/icons/link-2.mjs:
+lucide-react/dist/esm/icons/list-checks.mjs:
 lucide-react/dist/esm/icons/loader-circle.mjs:
 lucide-react/dist/esm/icons/moon.mjs:
 lucide-react/dist/esm/icons/pencil.mjs:
