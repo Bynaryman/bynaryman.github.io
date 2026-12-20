@@ -108,7 +108,24 @@ export function Empty({ onImport }: { onImport: () => void }) {
     </div>
   );
 }
-export function Connect({ onConnect }: { onConnect: (username: string) => void }) {
+export function Remember({ checked, disabled, change }: { checked: boolean; disabled: boolean; change: (value: boolean) => void }) {
+  return (
+    <div>
+      <label className="check remember">
+        <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => change(e.target.checked)} />
+        Remember on this device
+      </label>
+      <small>
+        {checked
+          ? "Anyone using this browser can use your Discogs connection. Disconnect to forget the token."
+          : "Leave off on shared devices. Reloading or closing this tab signs you out."}
+      </small>
+    </div>
+  );
+}
+
+export function Connect({ onConnect }: { onConnect?: () => void }) {
+  const [remember, setRemember] = useState(false);
   const [token, setToken] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -120,12 +137,13 @@ export function Connect({ onConnect }: { onConnect: (username: string) => void }
         setBusy(true);
         setError("");
         try {
-          const { username } = await discogs<{ username: string }>({
+          await discogs({
             action: "connect",
             token: token.trim(),
+            remember,
           });
           setToken("");
-          onConnect(username);
+          onConnect?.();
         } catch (e) {
           setError(message(e));
         } finally {
@@ -133,7 +151,7 @@ export function Connect({ onConnect }: { onConnect: (username: string) => void }
         }
       }}
     >
-      <p>Use a Discogs personal access token to search pressings and sync your collection.</p>
+      <p>Use your token to search pressings and sync your collection. Groovebin never sends photos to Discogs.</p>
       <a className="text-link" target="_blank" rel="noopener noreferrer" href="https://www.discogs.com/settings/developers">
         <Link2 />
         Get a token on Discogs
@@ -151,10 +169,7 @@ export function Connect({ onConnect }: { onConnect: (username: string) => void }
           onChange={(e) => setToken(e.target.value)}
         />
       </label>
-      <small>
-        Your token is held in memory until you reload or close this tab. Discogs receives search terms and release IDs. Photos, BPMs and notes stay
-        out of those requests.
-      </small>
+      <Remember checked={remember} disabled={busy} change={setRemember} />
       <ErrorNote>{error}</ErrorNote>
       <button className="primary" disabled={busy || !token.trim()}>
         <Disc3 />

@@ -79,7 +79,6 @@ type Props = {
   start: { file?: File; query?: string; advanced?: boolean };
   close: () => void;
   username: string;
-  connected: (name: string) => void;
   records: Entry[];
   open: (r: Entry) => void;
   manual: (v: Vinyl) => void;
@@ -151,7 +150,7 @@ export function ArtworkSettings({ enabled, update, current = false }: { enabled:
   );
 }
 
-export function Lookup({ start, close, username, connected, records, open, manual, select, artworkKey, setArtworkKey }: Props) {
+export function Lookup({ start, close, username, records, open, manual, select, artworkKey, setArtworkKey }: Props) {
   const [fields, setFields] = useState({ ...emptySearch, q: start.query || "" });
   const [advanced, setAdvanced] = useState(!!start.advanced);
   const [busy, setBusy] = useState(""),
@@ -339,8 +338,7 @@ export function Lookup({ start, close, username, connected, records, open, manua
             )}
             {needsAuth ? (
               <Connect
-                onConnect={(name) => {
-                  connected(name);
+                onConnect={() => {
                   setNeedsAuth(false);
                   if (valid) void search(fields, auto, 1, true);
                 }}

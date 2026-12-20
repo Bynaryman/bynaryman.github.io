@@ -636,6 +636,9 @@ label {
   font-weight: 600;
   min-width: 0;
 }
+label.remember {
+  min-height: 2.75rem;
+}
 label.check {
   flex-direction: row;
   align-items: center;

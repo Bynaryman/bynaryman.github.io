@@ -1,12 +1,55 @@
 import type { Entry, Vinyl } from "./records";
+import { saveLogin, readLogin, forgetLogin, type Login } from "./login";
 import { candidate, edition, release, releaseId, searchPlans, type Search, type Detail, type Hits, type Folder } from "./discogs";
 
 export type Save = (vinyl: Vinyl, previous?: Entry, push?: boolean) => Promise<void>;
 export type Import = (items: Vinyl[]) => Promise<number>;
 export const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Try again.");
 
-// Keep credentials in memory, never in the website, URL, service worker, or storage.
-let session: { token: string; username: string } | undefined;
+let session: Login | undefined;
+let profile = { username: "", remembered: false };
+const listeners = new Set<() => void>();
+export const getProfile = () => profile;
+export function subscribeProfile(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+function setSession(login?: Login) {
+  session = login;
+  profile = { username: login?.username ?? "", remembered: !!login?.id };
+  listeners.forEach((listener) => listener());
+}
+
+// Only send the random ID of a removed login to other tabs, never credentials.
+const changes = typeof window !== "undefined" && "BroadcastChannel" in window ? new BroadcastChannel("groovebin-discogs") : null;
+changes?.addEventListener("message", ({ data }) => {
+  if (session?.id && data === session.id) setSession();
+});
+export async function restoreProfile() {
+  try {
+    setSession(await readLogin());
+  } catch {
+    // Private browsing or a missing device key must not block local catalog use.
+    setSession();
+  }
+}
+async function forget(id: string) {
+  try {
+    await forgetLogin(id);
+    changes?.postMessage(id);
+  } catch {
+    throw new Error("Couldn’t remove the saved token. Try again or revoke it in Discogs settings.");
+  }
+}
+async function remember(login: Login) {
+  try {
+    return await saveLogin(login);
+  } catch {
+    throw new Error("Couldn’t save the token in this browser. Uncheck Remember on this device to connect for this tab.");
+  }
+}
 async function request<T>(token: string, path: string, method = "GET"): Promise<T> {
   const response = await fetch("https://api.discogs.com/" + path, {
     method,
@@ -20,6 +63,11 @@ async function request<T>(token: string, path: string, method = "GET"): Promise<
     throw new Error("Discogs is unreachable. Check your connection and try again.");
   });
   if (response.status === 429) throw new Error("Discogs request limit reached. Try again in a minute.");
+  if (response.status === 401 && session?.token === token) {
+    const invalid = session;
+    if (invalid.id) await forget(invalid.id);
+    if (session === invalid) setSession();
+  }
   if (response.status === 401 || response.status === 403) throw new Error("Discogs denied access. Check your personal token and reconnect.");
   if (response.status === 404) throw new Error("Discogs could not find this release.");
   if (!response.ok) throw new Error("Discogs could not complete this request.");
@@ -27,7 +75,8 @@ async function request<T>(token: string, path: string, method = "GET"): Promise<
 }
 
 type Command =
-  | { action: "connect"; token: string }
+  | { action: "connect"; token: string; remember?: boolean }
+  | { action: "remember"; enabled: boolean }
   | { action: "disconnect" }
   | { action: "search"; fields: Search; page: number; scanned: boolean }
   | { action: "release" | "push"; id: number | null }
@@ -35,18 +84,32 @@ type Command =
 
 async function run(cmd: Command) {
   if (cmd.action === "disconnect") {
-    session = undefined;
+    if (session?.id) await forget(session.id);
+    setSession();
     return { username: "" };
   }
   if (cmd.action === "connect") {
     const token = cmd.token.trim();
     const { username } = await request<{ username: string }>(token, "oauth/identity");
     if (!username || !/^[\w.-]+$/.test(username)) throw new Error("Couldn’t verify this profile.");
-    session = { username, token };
+    const login = { username, token };
+    if (cmd.remember) setSession({ ...login, id: await remember(login) });
+    else {
+      if (session?.id) await forget(session.id);
+      setSession(login);
+    }
     return { username };
   }
   if (!session) throw new Error("Connect Discogs first.");
   const { username, token } = session;
+  if (cmd.action === "remember") {
+    if (cmd.enabled && !session.id) setSession({ username, token, id: await remember(session) });
+    else if (!cmd.enabled && session.id) {
+      await forget(session.id);
+      setSession({ username, token });
+    }
+    return profile;
+  }
   const root = "users/" + encodeURIComponent(username) + "/collection/";
   if (cmd.action === "collection") {
     const data = await request<Folder>(token, root + "folders/0/releases?per_page=100&page=" + cmd.page);

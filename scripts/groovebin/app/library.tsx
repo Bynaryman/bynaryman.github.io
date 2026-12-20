@@ -4,7 +4,7 @@ import { initialFilters, keyFor, matches, pending, type Entry, type Vinyl } from
 import type { SearchPage } from "../lib/discogs";
 import { downloadCSV, parseCSV } from "../lib/csv";
 import { discogs, message, type Import } from "../lib/client";
-import { Busy, Connect, Empty, ErrorNote, Modal, RecordList } from "./ui";
+import { Busy, Connect, Remember, Empty, ErrorNote, Modal, RecordList } from "./ui";
 
 type Props = {
   records: Entry[];
@@ -142,11 +142,11 @@ type TransferProps = {
   csv: boolean;
   username: string;
   close: () => void;
-  connected: (name: string) => void;
+  remembered: boolean;
   transfer: Import;
   done: () => void;
 };
-export function Transfer({ csv, username, close, connected, transfer, done }: TransferProps) {
+export function Transfer({ csv, username, close, remembered, transfer, done }: TransferProps) {
   const [batch, setBatch] = useState<ReturnType<typeof parseCSV>>(),
     [busy, setBusy] = useState(""),
     [error, setError] = useState("");
@@ -258,11 +258,22 @@ export function Transfer({ csv, username, close, connected, transfer, done }: Tr
                 {username}
               </a>
             </h3>
-            <p>
-              Sync brings your Discogs collection into Groovebin. Existing BPMs and notes are kept. Open an imported record to load its full
-              tracklist.
-            </p>
-            <p>Choose “Also add to Discogs” when saving a pressing to add it there. Sync never deletes records.</p>
+            <p>Sync imports your Discogs records and keeps your BPMs and notes. Open a record to load its tracks.</p>
+            <Remember
+              checked={remembered}
+              disabled={!!busy}
+              change={async (enabled) => {
+                setError("");
+                setBusy("Updating sign-in…");
+                try {
+                  await discogs({ action: "remember", enabled });
+                } catch (e) {
+                  setError(message(e));
+                } finally {
+                  setBusy("");
+                }
+              }}
+            />
             <button className="primary" disabled={!!busy} onClick={run}>
               <RefreshCw />
               Sync collection
@@ -272,11 +283,13 @@ export function Transfer({ csv, username, close, connected, transfer, done }: Tr
               disabled={!!busy}
               onClick={async () => {
                 try {
+                  setBusy("Disconnecting…");
                   await discogs({ action: "disconnect" });
-                  connected("");
                   close();
                 } catch (e) {
                   setError(message(e));
+                } finally {
+                  setBusy("");
                 }
               }}
             >
@@ -284,7 +297,7 @@ export function Transfer({ csv, username, close, connected, transfer, done }: Tr
             </button>
           </>
         ) : (
-          <Connect onConnect={connected} />
+          <Connect />
         )}
         {busy && <Busy>{busy}</Busy>}
         <ErrorNote>{error}</ErrorNote>
