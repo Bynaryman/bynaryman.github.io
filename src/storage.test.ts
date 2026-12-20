@@ -3,7 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { record } from "./lib/records";
 import { listRecords, saveRecords, removeRecord } from "./lib/storage";
-import { discogs } from "./lib/client";
+import { discogs, getProfile, restoreProfile } from "./lib/client";
+import { readLogin, forgetLogin, saveLogin } from "./lib/login";
+import { openDB } from "idb";
 
 test("local library retains edits across repeated 110-record imports and rejects stale revisions", async () => {
   const items = Array.from({ length: 110 }, (_, i) => record.parse({ id: 900 + i, title: "Title " + i, artist: "Artist", source: "discogs" }));
@@ -42,4 +44,65 @@ test("the catalog client contacts only Discogs, with an in-memory token and no d
   assert.equal(count, 1);
   await discogs({ action: "disconnect" });
   await assert.rejects(discogs({ action: "collection", page: 1 }), /Connect/);
+});
+
+test("remembering a verified profile is optional and a restart never needs the network", async (t) => {
+  let calls = 0;
+  let status = 200;
+  t.mock.method(globalThis, "fetch", async (raw: string, init: RequestInit) => {
+    calls++;
+    assert.equal(new URL(raw).origin, "https://api.discogs.com");
+    assert.equal(new Headers(init.headers).get("Authorization"), "Discogs token=test-credential");
+    if (status !== 200) return new Response(null, { status });
+    return Response.json({ username: "fixture" });
+  });
+  const credentials = { action: "connect" as const, token: "test-credential" };
+  await discogs(credentials);
+  assert.deepEqual(getProfile(), { username: "fixture", remembered: false });
+  assert.equal(await readLogin(), undefined);
+  await restoreProfile();
+  assert.equal(getProfile().username, "");
+  status = 401;
+  await assert.rejects(discogs({ ...credentials, remember: true }), /reconnect/);
+  assert.equal(await readLogin(), undefined);
+
+  status = 200;
+  await discogs({ ...credentials, remember: true });
+  const db = await openDB("groovebin-discogs");
+  const saved = await db.get("login", "current");
+  db.close();
+  assert.deepEqual(Object.keys(saved).sort(), ["encrypted", "id", "iv", "key"]);
+  assert.equal(saved.key.extractable, false);
+  assert.equal(saved.key.algorithm.name, "AES-GCM");
+  await restoreProfile();
+  assert.deepEqual(getProfile(), { username: "fixture", remembered: true });
+  assert.equal(calls, 3);
+
+  status = 429;
+  await assert.rejects(discogs({ action: "collection", page: 1 }), /request limit/);
+  assert.equal((await readLogin())?.username, "fixture");
+  await discogs({ action: "remember", enabled: false });
+  assert.deepEqual(getProfile(), { username: "fixture", remembered: false });
+  assert.equal(await readLogin(), undefined);
+  await discogs({ action: "remember", enabled: true });
+  assert.ok(await readLogin());
+  await discogs({ action: "disconnect" });
+  await restoreProfile();
+  assert.equal(getProfile().username, "");
+  assert.equal(await readLogin(), undefined);
+
+  status = 200;
+  await discogs({ ...credentials, remember: true });
+  await restoreProfile();
+  status = 401;
+  await assert.rejects(discogs({ action: "release", id: 12 }), /reconnect/);
+  assert.equal(getProfile().username, "");
+  assert.equal(await readLogin(), undefined);
+});
+test("forgetting an older sign-in cannot erase its replacement", async () => {
+  const old = await saveLogin({ username: "older", token: "fixture-1" });
+  const latest = await saveLogin({ username: "newer", token: "fixture-2" });
+  await forgetLogin(old);
+  assert.equal((await readLogin())?.id, latest);
+  await forgetLogin(latest);
 });
