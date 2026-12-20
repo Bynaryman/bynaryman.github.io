@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { AudioLines, Camera, Check, Disc3, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { discogs, message, type Save } from "../lib/client";
 import { blankTrack, bpm, completed, join, merge, tempo, type Entry, type Track, type Vinyl } from "../lib/records";
+import { CopySummary } from "./copies";
 import { Inspect } from "./compare";
 import { useSuggestions } from "./suggestions";
 import { emptySearch, releaseUrl, type Edition } from "../lib/discogs";
@@ -201,6 +202,7 @@ export function Editor({ item, images, previous, manual, username, save, remove,
             </button>
           </div>
         )}
+        {username && !!v.id && !editing && <CopySummary key={v.id} item={v} username={username} />}
         {auth && !username && (
           <Connect
             onConnect={() => {
