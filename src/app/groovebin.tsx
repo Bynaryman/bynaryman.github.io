@@ -9,6 +9,8 @@ import { Library, Transfer } from "./library";
 import { Lookup, LiveCamera, ArtworkSettings } from "./lookup";
 import { Editor } from "./editor";
 import { listRecords, saveRecords, removeRecord } from "../lib/storage";
+import { emptySearch } from "../lib/discogs";
+import { useSuggestions } from "./suggestions";
 import { Turntable } from "./turntable";
 import { Preferences, Install } from "./phone";
 
@@ -37,15 +39,33 @@ function Scanner({
   takePhoto,
   artworkKey,
   setArtworkKey,
+  username,
+  records,
+  choose,
+  available,
 }: {
   lookup: (start: Start) => void;
   manual: () => void;
   takePhoto: () => void;
+  username: string;
+  records: Entry[];
+  choose: (item: Vinyl, images: string[]) => void;
+  available: boolean;
   artworkKey: string;
   setArtworkKey: (s: string) => void;
 }) {
   const upload = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const suggestions = useSuggestions(
+    { ...emptySearch, q: query },
+    username,
+    ({ vinyl, images }) => {
+      setQuery("");
+      choose(vinyl, images);
+    },
+    available,
+    records
+  );
   const [short, setShort] = useState(false);
   useEffect(() => {
     const small = window.matchMedia("(max-width: 880px)");
@@ -56,6 +76,39 @@ function Scanner({
   }, []);
   return (
     <>
+      <div className="quick-search">
+        <div className="search-row">
+          <form
+            className="search-box"
+            onSubmit={(e) => {
+              e.preventDefault();
+              suggestions.close();
+              lookup({ query });
+            }}
+          >
+            <button className="icon plain" aria-label="Search Discogs">
+              <Search />
+            </button>
+            <input
+              {...suggestions.input}
+              type="search"
+              aria-label="Search Discogs"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={short ? "Search Discogs" : "Search Discogs by artist, title, catalog number or barcode"}
+            />
+            <button type="button" className="plain filters" aria-label="Advanced search" onClick={() => lookup({ advanced: true, query })}>
+              <SlidersHorizontal />
+              <span>Advanced</span>
+            </button>
+          </form>
+          <button className="outline manual" title="Manual entry" onClick={manual}>
+            <Plus />
+            Manual entry
+          </button>
+        </div>
+        {suggestions.list}
+      </div>
       <section className="hero">
         <Turntable />
         <div className="hero-content">
@@ -86,34 +139,6 @@ function Scanner({
           />
         </div>
       </section>
-      <div className="search-row">
-        <form
-          className="search-box"
-          onSubmit={(e) => {
-            e.preventDefault();
-            lookup({ query });
-          }}
-        >
-          <button className="icon plain" aria-label="Search Discogs">
-            <Search />
-          </button>
-          <input
-            type="search"
-            aria-label="Search Discogs"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={short ? "Search Discogs" : "Search Discogs by artist, title, catalog number or barcode"}
-          />
-          <button type="button" className="plain filters" aria-label="Advanced search" onClick={() => lookup({ advanced: true, query })}>
-            <SlidersHorizontal />
-            <span>Advanced</span>
-          </button>
-        </form>
-        <button className="outline manual" title="Manual entry" onClick={manual}>
-          <Plus />
-          Manual entry
-        </button>
-      </div>
     </>
   );
 }
@@ -123,7 +148,7 @@ export default function Groovebin() {
     [panel, setPanel] = useState<Panel>(null);
   const [artworkKey, setArtworkKey] = useState("");
   const [lookup, setLookup] = useState<Start | null>(null);
-  const [editor, setEditor] = useState<{ item: Vinyl; previous?: Entry; manual?: boolean } | null>(null);
+  const [editor, setEditor] = useState<{ item: Vinyl; previous?: Entry; manual?: boolean; images?: string[] } | null>(null);
   const [records, setRecords] = useState<Entry[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
@@ -239,7 +264,20 @@ export default function Groovebin() {
         )}
         {tab === "Scan" ? (
           <>
-            <Scanner artworkKey={artworkKey} setArtworkKey={setArtworkKey} lookup={setLookup} takePhoto={takePhoto} manual={() => manual()} />
+            <Scanner
+              username={username}
+              records={records}
+              available={!editor && !lookup && !panel}
+              choose={(item, images) => {
+                const previous = records.find((r) => r.id === item.id);
+                setEditor({ item: previous ?? item, previous, images });
+              }}
+              artworkKey={artworkKey}
+              setArtworkKey={setArtworkKey}
+              lookup={setLookup}
+              takePhoto={takePhoto}
+              manual={() => manual()}
+            />
             <div className="heading recent">
               <h2>Recently added</h2>
               <NewBatch count={count} />
@@ -324,7 +362,7 @@ export default function Groovebin() {
           records={records}
           open={open}
           manual={manual}
-          select={(item) => setEditor({ item })}
+          select={(item, images) => setEditor({ item, images })}
         />
       )}
       {editor && (
