@@ -1,5 +1,5 @@
-const version = 'groovebin-67937801f0dbb6796bc2';
-const assets = ["/assets/js/theme.js","/assets/fonts/Sora-Regular.woff2","/assets/fonts/Sora-Semibold.woff2","/assets/fonts/VT323-Regular.woff2","Web437_IBM_VGA_8x16.woff","appearance.js","chunks/chunk-LE65EPNF.js","chunks/chunk-NM6J3ND7.js","chunks/esm-XVA7HKEI.js","chunks/recognition-JISB5WYC.js","chunks/src-2UWM5Z5O.js","favicon.svg","groovebin.css","groovebin.js","icon-180.png","icon-192.png","icon-512.png","index.html","manifest.webmanifest","maskable-512.png","phone.png","scan/eng.traineddata.gz","scan/tesseract-core-lstm.wasm.js","scan/tesseract-core-simd-lstm.wasm.js","scan/worker.min.js"];
+const version = 'groovebin-365abf8e82399022dfb0';
+const assets = ["/assets/js/theme.js","/assets/fonts/Sora-Regular.woff2","/assets/fonts/Sora-Semibold.woff2","/assets/fonts/VT323-Regular.woff2","Web437_IBM_VGA_8x16.woff","appearance.js","chunks/chunk-NM6J3ND7.js","chunks/chunk-TRRSS2XT.js","chunks/esm-XVA7HKEI.js","chunks/recognition-R35IU24U.js","chunks/src-2UWM5Z5O.js","favicon.svg","groovebin.css","groovebin.js","icon-180.png","icon-192.png","icon-512.png","index.html","manifest.webmanifest","maskable-512.png","phone.png","scan/eng.traineddata.gz","scan/tesseract-core-lstm.wasm.js","scan/tesseract-core-simd-lstm.wasm.js","scan/worker.min.js"];
 // Only app assets are eligible. Never cache requests to Discogs, credentials or user media.
 const urls = assets.map((path) => new URL(path, self.registration.scope));
 const shell = urls.filter((url) => !url.pathname.includes("/scan/")).map((url) => url.href);
