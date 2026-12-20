@@ -1,3 +1,4 @@
+import { readCopies, changeCopy, type Change } from "./copies";
 import type { Entry, Vinyl } from "./records";
 import { saveLogin, readLogin, forgetLogin, type Login } from "./login";
 import { candidate, edition, rankCatalog, release, releaseId, searchPlans, type Search, type Detail, type Hits, type Folder } from "./discogs";
@@ -50,7 +51,7 @@ async function remember(login: Login) {
     throw new Error("Couldn’t save the token in this browser. Uncheck Remember on this device to connect for this tab.");
   }
 }
-async function request<T>(token: string, path: string, method = "GET", signal?: AbortSignal): Promise<T> {
+async function request<T>(token: string, path: string, method = "GET", signal?: AbortSignal, value?: string | null): Promise<T> {
   signal?.throwIfAborted();
   const timeout = AbortSignal.timeout(20000);
   const response = await fetch("https://api.discogs.com/" + path, {
@@ -59,7 +60,12 @@ async function request<T>(token: string, path: string, method = "GET", signal?: 
     cache: "no-store",
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    headers: { Accept: "application/json", Authorization: "Discogs token=" + token },
+    headers: {
+      Accept: "application/json",
+      Authorization: "Discogs token=" + token,
+      ...(typeof value === "string" ? { "Content-Type": "application/json" } : {}),
+    },
+    body: typeof value === "string" ? JSON.stringify({ value }) : undefined,
     signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
   }).catch(() => {
     throw new Error("Discogs is unreachable. Check your connection and try again.");
@@ -73,6 +79,7 @@ async function request<T>(token: string, path: string, method = "GET", signal?: 
   if (response.status === 401 || response.status === 403) throw new Error("Discogs denied access. Check your personal token and reconnect.");
   if (response.status === 404) throw new Error("Discogs could not find this release.");
   if (!response.ok) throw new Error("Discogs could not complete this request.");
+  if (response.status === 204) return undefined as T;
   return response.json();
 }
 
@@ -82,7 +89,9 @@ type Command =
   | { action: "disconnect" }
   | { action: "search"; fields: Search; page: number; scanned: boolean; signal?: AbortSignal }
   | { action: "release" | "push"; id: number | null; signal?: AbortSignal }
-  | { action: "collection"; page: number };
+  | { action: "copies"; id: number; signal?: AbortSignal }
+  | { action: "changeCopy"; id: number; change: Change; username: string }
+  | { action: "collection"; page: number; signal?: AbortSignal };
 
 async function run(cmd: Command) {
   if (cmd.action === "disconnect") {
@@ -113,8 +122,19 @@ async function run(cmd: Command) {
     return profile;
   }
   const root = "users/" + encodeURIComponent(username) + "/collection/";
+  if (cmd.action === "copies" || cmd.action === "changeCopy") {
+    const current = session;
+    const call = <T>(path: string, value?: string | null) => {
+      if (current !== session) throw Error("Discogs account changed. Please reopen this record.");
+      return request<T>(token, root + path, value === undefined ? "GET" : "POST", cmd.action === "copies" ? cmd.signal : undefined, value);
+    };
+    if (cmd.action === "copies") return readCopies(call, cmd.id);
+    if (cmd.username !== username) throw Error("Reconnect your Discogs account.");
+    const write = () => changeCopy(call, cmd.id, cmd.change);
+    return navigator.locks?.request("groovebin-" + username + "-" + cmd.id, write) ?? write();
+  }
   if (cmd.action === "collection") {
-    const data = await request<Folder>(token, root + "folders/0/releases?per_page=100&page=" + cmd.page);
+    const data = await request<Folder>(token, root + "folders/0/releases?per_page=100&page=" + cmd.page, "GET", cmd.signal);
     return {
       page: cmd.page,
       pages: data.pagination.pages,

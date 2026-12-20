@@ -1741,3 +1741,197 @@ dialog .actions button {
     margin-top: 0.6rem;
   }
 }
+
+/* Batch review and per-copy grading */
+.scan-tools,
+.copy-summary,
+.copy-summary span,
+.copy-list button,
+.grade > div,
+.label-choices,
+.result-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+.scan-tools,
+.label-choices {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.scan-tools {
+  gap: 0 1.5rem;
+}
+.scan-tools .artwork-control:first-child {
+  color: var(--plum);
+}
+.copy-summary,
+.copy-list button {
+  min-height: 2.9rem;
+  border: var(--rule);
+  background: var(--inset);
+  padding: 0.5rem 0.75rem;
+  font: normal 0.94rem/1.35 var(--mono);
+  text-align: left;
+}
+.copy-summary span:last-child,
+.copy-list button[aria-pressed="true"],
+.label-choices button[aria-pressed="true"] {
+  color: var(--link);
+}
+.copy-summary svg,
+.check-result .match-catalog svg {
+  width: 1rem;
+  height: 1rem;
+  vertical-align: middle;
+}
+.copy-list {
+  display: grid;
+  gap: 0.35rem;
+}
+.copy-list button[aria-pressed="true"],
+.label-choices button[aria-pressed="true"] {
+  border: 1px solid var(--link);
+  box-shadow: inset 3px 0 var(--link);
+}
+.copy-dialog,
+.batch-check,
+.batch-check form {
+  gap: 0.8rem;
+}
+.copy-dialog > .text-link {
+  align-self: flex-start;
+}
+.grade-form {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.grade small {
+  text-align: right;
+}
+.grade > .grade-options {
+  margin-top: 0.4rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(4.5rem, 1.3fr);
+}
+.grade-options button,
+.grade-options select,
+.batch-actions button {
+  min-height: 2.85rem;
+  min-width: 0;
+  padding: 0 0.2rem;
+  font-size: 1rem;
+  font-family: var(--mono);
+  border-radius: 0;
+}
+.grade-options select {
+  background: var(--inset);
+  padding: 0 0.35rem;
+  font-size: 0.88rem;
+}
+.batch-check textarea {
+  min-height: 4rem;
+  font: normal 1rem/1.5 var(--mono);
+}
+.batch-check > .heading:first-child {
+  margin-top: -0.75rem;
+}
+.batch-check .label-choices {
+  gap: 0.35rem;
+}
+.label-choices button {
+  min-height: 2.45rem;
+  border: var(--rule);
+  padding: 0.3rem 0.6rem;
+  font: normal 0.85rem/1.3 var(--mono);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.batch-actions {
+  display: grid;
+  grid-template-columns: 2.85rem 1fr 1.1fr;
+  gap: 0.55rem;
+}
+.batch-actions button {
+  gap: 0.45rem;
+  font-size: 0.94rem;
+}
+.check-result {
+  border-top: var(--rule);
+  padding-top: 0.6rem;
+  min-width: 0;
+}
+.result-code {
+  font-family: var(--mono);
+  background: var(--inset);
+  padding: 0.55rem 0.65rem;
+}
+.result-code strong {
+  letter-spacing: 0;
+}
+.result-code strong:first-of-type {
+  flex: 1;
+}
+.scan-thumb {
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+}
+.check-result > small {
+  display: block;
+  margin: 0.4rem 0;
+}
+.check-result button.row {
+  padding: 0.6rem 0;
+  gap: 0.65rem;
+}
+.check-result .cover {
+  width: 4.7rem;
+}
+.check-result .details {
+  min-width: 0;
+}
+.check-result .match-source {
+  display: inline-flex;
+  padding: 0.5rem 0;
+  border: none;
+  color: var(--muted);
+}
+.check-result .match-catalog svg {
+  margin-right: 0.25rem;
+}
+@media (max-width: 735px) {
+  .scan-tools {
+    justify-content: center;
+    gap: 0 1.35rem;
+  }
+  .scan-tools .artwork-control {
+    width: auto;
+    flex: none;
+  }
+}
+@media (max-width: 375px) {
+  .scan-tools {
+    gap: 0 0.8rem;
+  }
+  .scan-tools .artwork-control {
+    font-size: 0.82rem;
+  }
+  .check-result .cover {
+    width: 3.75rem;
+  }
+  .batch-actions button svg {
+    width: 1rem;
+  }
+  .copy-summary,
+  .copy-list button {
+    font-size: 0.86rem;
+  }
+}
+
+.grade-options button {
+  transition: none;
+}

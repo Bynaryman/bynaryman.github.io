@@ -30,7 +30,7 @@ nav_order: 3.5
     <p class="app-category">VINYL / DISCOGS</p>
     <h2 id="groovebin-title">Groovebin</h2>
     <p class="app-lead"><mark>Scan a record now. Tap the tempo later.</mark></p>
-    <p>Type an artist and catalog number or scan a label. Pick a Discogs cover to fill in the pressing and tracklist, then tap out each track’s BPM.</p>
+    <p>Check a stack of records by catalog number or label photo. See how many copies you own on Discogs, grade each record and sleeve, and tap out track BPMs.</p>
     <div class="app-links">
       <a class="site-action app-launch" href="{{ '/apps/groovebin/' | relative_url }}">Open Groovebin</a>
       <a href="{{ '/apps/groovebin/#install' | relative_url }}">Install on your phone</a>
