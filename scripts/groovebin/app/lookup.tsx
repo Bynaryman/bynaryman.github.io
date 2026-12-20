@@ -5,6 +5,7 @@ import { emptyRecord, type Entry, type Vinyl } from "../lib/records";
 import { emptySearch, releaseId, type Search as Terms, type SearchPage } from "../lib/discogs";
 import { Busy, Connect, ErrorNote, Modal } from "./ui";
 
+import { useSuggestions } from "./suggestions";
 import { Compare } from "./compare";
 import { matchArtwork, rankPressings } from "../lib/artwork";
 
@@ -82,7 +83,7 @@ type Props = {
   records: Entry[];
   open: (r: Entry) => void;
   manual: (v: Vinyl) => void;
-  select: (v: Vinyl) => void;
+  select: (v: Vinyl, images: string[]) => void;
 };
 export function ArtworkSettings({ enabled, update, current = false }: { enabled: boolean; update: (key: string) => void; current?: boolean }) {
   const [dialog, setDialog] = useState(false);
@@ -168,6 +169,19 @@ export function Lookup({ start, close, username, records, open, manual, select, 
   const initialized = useRef(false);
   const valid = Object.values(fields).some((v) => v.trim().length);
   const compare = results && results.results.length > 0 && !editing;
+  const suggestions = useSuggestions(
+    fields,
+    username,
+    (edition) => {
+      setError("");
+      if (preview) {
+        setEditing(false);
+        setResults({ results: [edition.vinyl], edition, page: 1, pages: 1, total: 1 });
+      } else choose(edition.vinyl, edition.images);
+    },
+    !!username && !compare && !needsAuth && !busy,
+    records
+  );
   async function search(terms: Terms, scanned = false, page = 1, authorized = !!username) {
     if (controller.current.signal.aborted) return;
     setError("");
@@ -274,10 +288,10 @@ export function Lookup({ start, close, username, records, open, manual, select, 
     setError("");
     setAuto(false);
   }
-  function choose(hit: Vinyl) {
+  function choose(hit: Vinyl, images: string[]) {
     const previous = records.find((r) => r.id === hit.id);
     if (previous) open(previous);
-    else select(hit);
+    else select(hit, images);
   }
   return (
     <Modal title={compare ? "Compare pressings" : "Find a pressing"} close={close}>
@@ -349,12 +363,14 @@ export function Lookup({ start, close, username, records, open, manual, select, 
                   className="stack"
                   onSubmit={(e) => {
                     e.preventDefault();
+                    suggestions.close();
                     void search(fields, auto);
                   }}
                 >
                   <div className="search-box">
                     <Search />
                     <input
+                      {...suggestions.input}
                       placeholder="Artist, title, barcode or link"
                       aria-label="Keywords"
                       value={fields.q}
@@ -390,6 +406,7 @@ export function Lookup({ start, close, username, records, open, manual, select, 
                         <label key={key}>
                           {labels[key]}
                           <input
+                            {...suggestions.input}
                             value={fields[key]}
                             inputMode={["year", "barcode"].includes(key) ? "numeric" : "text"}
                             onChange={(e) => change(key, e.target.value)}
@@ -399,6 +416,7 @@ export function Lookup({ start, close, username, records, open, manual, select, 
                     </div>
                   )}
 
+                  {suggestions.list}
                   <button className="primary" disabled={!valid || !!busy}>
                     <Search />
                     Search Discogs

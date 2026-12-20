@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AudioLines, Camera, Check, Disc3, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { discogs, message, type Save } from "../lib/client";
 import { blankTrack, bpm, completed, join, merge, tempo, type Entry, type Track, type Vinyl } from "../lib/records";
-import { releaseUrl } from "../lib/discogs";
+import { Inspect } from "./compare";
+import { useSuggestions } from "./suggestions";
+import { emptySearch, releaseUrl, type Edition } from "../lib/discogs";
 import { Busy, Connect, Cover, Details, ErrorNote, Modal } from "./ui";
 
 function Tap({ apply, close, title }: { apply: (value: string) => void; close: () => void; title: string }) {
@@ -47,6 +49,7 @@ const metadata = {
 };
 type Props = {
   item: Vinyl;
+  images?: string[];
   previous?: Entry;
   manual?: boolean;
   username: string;
@@ -56,7 +59,7 @@ type Props = {
   scanNext: () => void;
   back: boolean;
 };
-export function Editor({ item, previous, manual, username, save, remove, close, scanNext, back }: Props) {
+export function Editor({ item, images, previous, manual, username, save, remove, close, scanNext, back }: Props) {
   const [v, set] = useState(item),
     [editing, setEditing] = useState(!!manual),
     [editingTracks, setEditingTracks] = useState(!!manual);
@@ -66,7 +69,28 @@ export function Editor({ item, previous, manual, username, save, remove, close, 
   const [push, setPush] = useState(false),
     [confirm, setConfirm] = useState(false),
     [auth, setAuth] = useState(false);
+  const [gallery, setGallery] = useState(images ?? []);
+  const [inspecting, setInspecting] = useState(false);
   const loaded = useRef(false);
+  const fields = { ...emptySearch, artist: v.artist, title: v.title, label: v.label, catalog: v.catalog, year: v.year, barcode: v.barcode };
+  // A single box can also contain a combined artist and catalog query.
+  if (!v.catalog && (!v.artist || !v.title)) {
+    fields.q = v.artist || v.title;
+    fields.artist = fields.title = "";
+  }
+  const suggestions = useSuggestions(
+    fields,
+    username,
+    ({ vinyl, images }) => {
+      setGallery(images);
+      set((old) => ({ ...merge(old, vinyl), id: vinyl.id }));
+      setEditing(false);
+      setEditingTracks(!vinyl.tracks.length);
+      setError("");
+    },
+    !!manual && editing && !v.id && !busy
+  );
+
   const partial = !item.tracks.length || item.tracks.some((t) => !t.title || t.title === "Unassigned tempo");
   function updateTrack(index: number, fields: Partial<Track>) {
     set((old) => ({
@@ -78,7 +102,8 @@ export function Editor({ item, previous, manual, username, save, remove, close, 
     setBusy("Loading Discogs details…");
     setError("");
     try {
-      const { vinyl } = await discogs<{ vinyl: Vinyl }>({ action: "release", id: v.id });
+      const { vinyl, images } = await discogs<Edition>({ action: "release", id: v.id });
+      setGallery(images);
       set((old) => merge(old, vinyl));
       if (!vinyl.tracks.length) setError("This pressing has no listed tracks. You can add them below.");
     } catch (e) {
@@ -114,29 +139,43 @@ export function Editor({ item, previous, manual, username, save, remove, close, 
     }
   }
   return (
-    <Modal title={previous ? "Record details" : manual ? "Manual entry" : "Review pressing"} close={close} busy={!!busy}>
+    <Modal title={previous ? "Record details" : manual && editing ? "Manual entry" : "Review pressing"} close={close} busy={!!busy}>
       <div className="stack">
-        {!editing ? (
+        {(!editing || v.cover) && (
           <div className="record-info">
-            <Cover item={v} />
+            {v.cover ? (
+              <button type="button" className="plain inspect-art" aria-label="View artwork" onClick={() => setInspecting(true)}>
+                <Cover item={v} key={v.cover} />
+              </button>
+            ) : (
+              <Cover item={v} />
+            )}
             <Details item={v} />
-            <button className="plain icon" aria-label="Edit details" onClick={() => setEditing(true)}>
-              <Pencil />
-            </button>
+            {!editing && (
+              <button className="plain icon" aria-label="Edit details" onClick={() => setEditing(true)}>
+                <Pencil />
+              </button>
+            )}
           </div>
-        ) : (
+        )}
+        {inspecting && <Inspect initial={gallery[0] || v.cover} images={gallery} close={() => setInspecting(false)} />}
+        {editing && (
           <div className="fields">
             {(Object.keys(metadata) as (keyof typeof metadata)[]).map((k) => (
-              <label key={k}>
-                {metadata[k]}
-                {k === "artist" || k === "title" ? " *" : ""}
-                <input
-                  maxLength={1200}
-                  inputMode={["year", "barcode"].includes(k) ? "numeric" : "text"}
-                  value={v[k]}
-                  onChange={(e) => set({ ...v, [k]: e.target.value })}
-                />
-              </label>
+              <Fragment key={k}>
+                <label>
+                  {metadata[k]}
+                  {k === "artist" || k === "title" ? " *" : ""}
+                  <input
+                    {...(manual && !v.id && k !== "country" && k !== "format" && k !== "year" ? suggestions.input : {})}
+                    maxLength={1200}
+                    inputMode={["year", "barcode"].includes(k) ? "numeric" : "text"}
+                    value={v[k]}
+                    onChange={(e) => set({ ...v, [k]: e.target.value })}
+                  />
+                </label>
+                {k === "catalog" && suggestions.list}
+              </Fragment>
             ))}
             {!previous?.id && (
               <label>

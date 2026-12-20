@@ -604,6 +604,9 @@ dialog .row + .row {
 .photo {
   gap: 1rem;
 }
+.inspect-art {
+  cursor: zoom-in;
+}
 .record-info .cover {
   width: 6.5rem;
 }
@@ -1631,5 +1634,110 @@ dialog .actions button {
   .recent + .empty button {
     gap: 0.4rem;
     padding-inline: 0.65rem;
+  }
+}
+
+/* Search comes first on small screens so the virtual keyboard leaves room
+   for cover art. Suggestions are in the document flow, above the controls. */
+.quick-search > .search-row {
+  margin-top: 0;
+}
+.quick-search + .hero {
+  margin-top: 1.1rem;
+}
+.quick-search:has(.matches) + .hero {
+  display: none;
+}
+.matches {
+  grid-column: 1/-1;
+  background: var(--surface);
+  min-width: 0;
+  border: var(--outline);
+  box-shadow: var(--shadow);
+}
+.quick-search .matches {
+  margin-top: 0.6rem;
+}
+.match-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding-left: 0.85rem;
+  font: normal 0.9rem/1.35 var(--mono);
+  background: var(--inset);
+  color: var(--muted);
+  gap: 0.3rem;
+}
+.matches [role="listbox"] {
+  overflow-y: auto;
+  max-height: min(46dvh, 29rem);
+  overscroll-behavior: contain;
+}
+.matches button.row {
+  border-top: var(--rule);
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.75rem 1rem;
+}
+.matches button.row:is(:hover, :focus-visible, [aria-selected="true"]) {
+  box-shadow: inset 4px 0 var(--link);
+  background: var(--inset);
+}
+.matches button.row:focus-visible {
+  outline-offset: -2px;
+}
+.matches .details {
+  min-width: 0;
+}
+.matches strong {
+  color: var(--ink);
+  line-height: 1.3;
+}
+.match-catalog {
+  color: var(--link);
+  font: normal 0.95rem/1.35 var(--mono);
+}
+.matches .accent svg {
+  height: 1em;
+  vertical-align: middle;
+}
+.match-source {
+  border-top: var(--rule);
+  padding: 0.55rem 1rem;
+  font-size: 0.8rem;
+}
+.matches .cover {
+  width: 5.5rem;
+}
+.matches .cover img {
+  object-fit: contain;
+}
+@media (max-width: 735px) {
+  .matches button.row {
+    padding: 0.65rem;
+    gap: 0.7rem;
+  }
+  .matches .cover {
+    width: clamp(4rem, 20vw, 5rem);
+  }
+  .matches .details {
+    gap: 0.15rem;
+    line-height: 1.25;
+  }
+  .matches .details strong {
+    font-size: 0.95rem;
+  }
+  .matches .details small {
+    font-size: 0.78rem;
+  }
+  .match-catalog {
+    font-size: 0.85rem;
+  }
+  .match-heading {
+    font-size: 0.81rem;
+  }
+  .quick-search + .hero {
+    margin-top: 0.6rem;
   }
 }

@@ -30,7 +30,7 @@ nav_order: 3.5
     <p class="app-category">VINYL / DISCOGS</p>
     <h2 id="groovebin-title">Groovebin</h2>
     <p class="app-lead"><mark>Scan a record now. Tap the tempo later.</mark></p>
-    <p>Compare your photo with Discogs sleeves and labels, save the pressing and tap out each track’s BPM.</p>
+    <p>Type an artist and catalog number or scan a label. Pick a Discogs cover to fill in the pressing and tracklist, then tap out each track’s BPM.</p>
     <div class="app-links">
       <a class="site-action app-launch" href="{{ '/apps/groovebin/' | relative_url }}">Open Groovebin</a>
       <a href="{{ '/apps/groovebin/#install' | relative_url }}">Install on your phone</a>
@@ -38,7 +38,7 @@ nav_order: 3.5
     <p class="app-requirements">Your library stays on this device. Discogs search uses your token. Optional artwork recognition uses your own Google Cloud Vision key.</p>
   </div>
   <a class="app-preview" href="{{ '/apps/groovebin/' | relative_url }}" aria-label="Open Groovebin">
-    <img src="{{ '/assets/img/apps/groovebin.jpg' | relative_url }}" alt="Groovebin’s ASCII turntable, VGA lettering and controls for comparing a record photo with Discogs." width="1320" height="910" loading="lazy">
+    <img src="{{ '/assets/img/apps/groovebin.jpg' | relative_url }}" alt="Groovebin’s Discogs search bar above the ASCII turntable and photo controls." width="1320" height="910" loading="lazy">
   </a>
 </section>
 

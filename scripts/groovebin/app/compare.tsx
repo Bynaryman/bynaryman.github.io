@@ -17,7 +17,19 @@ function Photo({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-function Inspect({ photo, reference, initial, close }: { photo: string; reference: string; initial: string; close: () => void }) {
+export function Inspect({
+  photo,
+  reference,
+  initial,
+  close,
+  images = [],
+}: {
+  photo?: string;
+  reference?: string;
+  initial: string;
+  close: () => void;
+  images?: string[];
+}) {
   const [src, set] = useState(initial);
   const [zoom, setZoom] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -31,12 +43,13 @@ function Inspect({ photo, reference, initial, close }: { photo: string; referenc
       <div className="stack">
         <div className="heading inspect-controls">
           <div className="actions">
+            {!photo && <span>Discogs artwork{images.length > 1 ? " · " + (images.indexOf(src) + 1) + " / " + images.length : ""}</span>}
             {photo && (
               <button className={src === photo ? "primary" : "outline"} onClick={() => set(photo)}>
                 Yours
               </button>
             )}
-            {reference && (
+            {photo && reference && (
               <button className={src === reference ? "primary" : "outline"} onClick={() => set(reference)}>
                 Discogs
               </button>
@@ -49,6 +62,22 @@ function Inspect({ photo, reference, initial, close }: { photo: string; referenc
         <div className={"inspection" + (zoom ? " zoom" : "")} ref={frame}>
           <Photo key={src} src={src} alt={src === photo ? "Your photo" : "Discogs photo"} />
         </div>
+        {images.length > 1 && (
+          <div className="strip" aria-label="Artwork">
+            {images.map((url, i) => (
+              <button
+                type="button"
+                className="plain"
+                key={url}
+                aria-label={"Show artwork " + (i + 1)}
+                aria-pressed={src === url}
+                onClick={() => set(url)}
+              >
+                <Photo src={url} alt="" />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </Modal>
   );
@@ -59,7 +88,7 @@ type Props = {
   photo: string;
   addPhoto: (file: File) => void;
   records: Entry[];
-  choose: (v: Vinyl) => void;
+  choose: (v: Vinyl, images: string[]) => void;
   edit: () => void;
   more: () => void;
   busy: boolean;
@@ -216,7 +245,7 @@ export function Compare({ data, photo, addPhoto, records, choose, edit, more, bu
         <small>{join(item.label, item.catalog, item.year, item.country)}</small>
         <small>{item.format}</small>
       </div>
-      <button className="primary" disabled={!detail && !previous} onClick={() => choose(item)}>
+      <button className="primary" disabled={!detail && !previous} onClick={() => choose(item, images)}>
         {previous ? "Open in collection" : "Use this pressing"}
       </button>
       {data.results.length > 1 && (

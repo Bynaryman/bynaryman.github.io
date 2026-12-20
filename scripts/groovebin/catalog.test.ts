@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { csvText, parseCSV } from "./lib/csv";
 import { identify, rankPressings } from "./lib/artwork";
-import { candidate, edition, emptySearch, release, releaseId, searchPlans } from "./lib/discogs";
+import { candidate, edition, emptySearch, release, releaseId, searchPlans, splitCatalog, rankCatalog } from "./lib/discogs";
 import { clues } from "./lib/recognition";
 import { blankTrack, bpm, initialFilters, keyFor, matches, merge, pending, record, tempo } from "./lib/records";
 
@@ -199,4 +199,27 @@ test("photo comparison keeps the release gallery apart from stored records and r
   assert.equal(vinyl.cover, front);
   assert.ok(!("images" in vinyl));
   assert.equal(candidate({ id: 42, title: "Demo", cover_image: "https://st.discogs.com/path/spacer.gif", thumb: front }).cover, front);
+});
+
+test("combined searches recognize an artist with a catalog code and preserve free text as fallback", () => {
+  for (const q of ["messiah ptm28", "Messiah PTM-28", "ptm 28 messiah", "Messiah ptm.28"]) {
+    const plans = searchPlans({ ...emptySearch, q }, false);
+    const p = new URLSearchParams(plans[0].query);
+    assert.equal(p.get("catno"), "PTM28");
+    assert.equal(p.get("q")?.toLowerCase(), "messiah");
+    assert.equal(p.get("format"), "Vinyl");
+    assert.equal(new URLSearchParams(plans[1].query).get("q"), q);
+  }
+  assert.equal(splitCatalog("Love 1998"), undefined);
+  assert.equal(splitCatalog("Messiah"), undefined);
+  assert.equal(searchPlans({ ...emptySearch, q: "PTM28" }, false)[0].query, "type=release&format=Vinyl&catno=PTM28");
+  const results = ["PTM280", "ptm-28", "PTM 28", "PTM29"].map((catno, i) => candidate({ id: i + 1, title: "Test", catno }));
+  assert.deepEqual(
+    rankCatalog(results, { ...emptySearch, q: "messiah ptm28" }).map((hit) => hit.id),
+    [2, 3, 1, 4]
+  );
+  assert.deepEqual(
+    rankCatalog(results, { ...emptySearch, catalog: "ptm28" }).map((hit) => hit.id),
+    [2, 3, 1, 4]
+  );
 });
