@@ -317,7 +317,7 @@ export default function Groovebin() {
           />
         )}
         <footer className="device">
-          <a href="/apps/">Binaryman / Apps</a>
+          <a href="https://bynaryman.github.io/apps/">Binaryman / Apps</a>
           <span>Saved on this device · Export CSV for backups</span>
           <Install />
         </footer>

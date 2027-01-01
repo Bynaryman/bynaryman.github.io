@@ -8,7 +8,9 @@
   },
   "scripts": {
     "test": "node --import tsx --test src/*.test.ts",
-    "typecheck": "tsc -p src/tsconfig.json"
+    "typecheck": "tsc -p src/tsconfig.json",
+    "build": "node src/build.mjs",
+    "start": "npm run build && esbuild --servedir=dist --serve=127.0.0.1:4173"
   },
   "devDependencies": {
     "@tesseract.js-data/eng": "1.0.0",
